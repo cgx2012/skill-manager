@@ -1,0 +1,41 @@
+import axios from 'axios'
+
+const api = axios.create({
+  baseURL: '/api',
+  timeout: 10000,
+})
+
+// Health check
+export const healthCheck = () => api.get('/health')
+
+// Skills APIs
+export const scanProjectSkills = (agentType: string, projectPath: string) =>
+  api.get('/skills/scan', { params: { agentType, projectPath } })
+
+export const scanGlobalSkills = (agentType: string) =>
+  api.get('/skills/global', { params: { agentType } })
+
+export const addSkill = (data: { skillPath: string; projectPath: string; agentType: string; useSymlink?: boolean }) =>
+  api.post('/skills/add', data)
+
+export const removeSkill = (data: { skillName: string; projectPath: string; agentType: string }) =>
+  api.delete('/skills/remove', { data })
+
+export const getSkillManifest = (path: string) =>
+  api.get('/skills/manifest', { params: { path } })
+
+// Market APIs
+export const searchSkills = (q: string, page = 1, limit = 20) =>
+  api.get('/market/search', { params: { q, page, limit } })
+
+export const getTrendingSkills = () => api.get('/market/trending')
+
+export const downloadSkill = (skillId: string, targetPath: string) =>
+  api.post('/market/download', { skillId, targetPath })
+
+export const getSkillDetails = (id: string) => api.get(`/market/skill/${id}`)
+
+export const getSkillsByCategory = (category: string) =>
+  api.get(`/market/category/${category}`)
+
+export default api

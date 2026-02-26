@@ -1,0 +1,66 @@
+# Dependencies
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+package-lock.json
+yarn.lock
+
+# Build outputs
+dist/
+dist-client/
+dist-server/
+build/
+*.tsbuildinfo
+
+# Local env files
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Testing
+coverage/
+.nyc_output/
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+
+# Skill Manager specific
+skill-manager/node_modules/
+skill-manager/dist/
+skill-manager/dist-client/
+skill-manager/.env
+
+# OpenSpec
+.opencode/
+openspec/changes/
+# openspec/changes/ - uncomment if you want to track changes
+openspec/changes/
+
+# Archives
+*.zip
+*.tar.gz
+*.rar
+
+# OS
+Thumbs.db
+ehthumbs.db
+Desktop.ini

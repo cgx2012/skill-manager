@@ -1,0 +1,234 @@
+import { Router } from 'express'
+import * as fs from 'fs'
+import * as path from 'path'
+import * as os from 'os'
+
+export const skillsRouter = Router()
+
+// Agent 类型对应的技能目录名称
+const AGENT_SKILL_DIRS: Record<string, { project: string; global: string }> = {
+  'claude-code': {
+    project: '.claude/skills',
+    global: path.join(os.homedir(), '.claude', 'skills')
+  },
+  'codex': {
+    project: '.codex/skills',
+    global: path.join(os.homedir(), '.codex', 'skills')
+  },
+  'opencode': {
+    project: '.opencode/skills',
+    global: path.join(os.homedir(), '.config', 'opencode', 'skills')
+  }
+}
+
+// 解析 SKILL.md 获取元数据
+function parseSkillManifest(skillPath: string): { name: string; description: string; version: string } {
+  const manifestPath = path.join(skillPath, 'SKILL.md')
+  const skillName = path.basename(skillPath)
+  
+  try {
+    if (fs.existsSync(manifestPath)) {
+      const content = fs.readFileSync(manifestPath, 'utf-8')
+      // 简单解析：第一行作为名称，后续内容作为描述
+      const lines = content.split('\n').filter(l => l.trim())
+      const name = lines[0]?.replace(/^#+\s*/, '').trim() || skillName
+      const description = lines.slice(1).join(' ').trim().slice(0, 200) || ''
+      return { name, description, version: '1.0.0' }
+    }
+  } catch (error) {
+    console.error('Error parsing manifest:', error)
+  }
+  
+  return { name: skillName, description: '', version: '1.0.0' }
+}
+
+// 扫描技能目录
+function scanSkillsDir(dirPath: string): Array<{ name: string; description: string; path: string }> {
+  const skills: Array<{ name: string; description: string; path: string }> = []
+  
+  if (!fs.existsSync(dirPath)) {
+    return skills
+  }
+  
+  const entries = fs.readdirSync(dirPath, { withFileTypes: true })
+  
+  for (const entry of entries) {
+    if (entry.isDirectory()) {
+      const skillPath = path.join(dirPath, entry.name)
+      const manifest = parseSkillManifest(skillPath)
+      skills.push({
+        name: manifest.name,
+        description: manifest.description,
+        path: skillPath
+      })
+    }
+  }
+  
+  return skills
+}
+
+// 扫描项目 Skills
+skillsRouter.get('/scan', (req, res) => {
+  const { agentType, projectPath } = req.query as { agentType?: string; projectPath?: string }
+  
+  if (!agentType || !projectPath) {
+    return res.status(400).json({ error: 'Missing agentType or projectPath' })
+  }
+  
+  const agentConfig = AGENT_SKILL_DIRS[agentType]
+  if (!agentConfig) {
+    return res.status(400).json({ error: `Unknown agent type: ${agentType}` })
+  }
+  
+  const skillsPath = path.join(projectPath as string, agentConfig.project)
+  const skills = scanSkillsDir(skillsPath)
+  
+  console.log(`Scanning ${agentType} skills in ${projectPath}: found ${skills.length}`)
+  res.json(skills)
+})
+
+// 扫描全局 Skills
+skillsRouter.get('/global', (req, res) => {
+  const { agentType } = req.query as { agentType?: string }
+  
+  if (!agentType) {
+    return res.status(400).json({ error: 'Missing agentType' })
+  }
+  
+  const agentConfig = AGENT_SKILL_DIRS[agentType]
+  if (!agentConfig) {
+    return res.status(400).json({ error: `Unknown agent type: ${agentType}` })
+  }
+  
+  const skills = scanSkillsDir(agentConfig.global)
+  
+  console.log(`Scanning global ${agentType} skills: found ${skills.length}`)
+  res.json(skills)
+})
+
+// 添加 Skill 到项目
+skillsRouter.post('/add', (req, res) => {
+  const { skillPath, projectPath, agentType, useSymlink } = req.body as {
+    skillPath?: string
+    projectPath?: string
+    agentType?: string
+    useSymlink?: boolean
+  }
+  
+  if (!skillPath || !projectPath || !agentType) {
+    return res.status(400).json({ error: 'Missing required fields' })
+  }
+  
+  const agentConfig = AGENT_SKILL_DIRS[agentType]
+  if (!agentConfig) {
+    return res.status(400).json({ error: `Unknown agent type: ${agentType}` })
+  }
+  
+  const targetDir = path.join(projectPath, agentConfig.project)
+  const skillName = path.basename(skillPath)
+  const targetPath = path.join(targetDir, skillName)
+  
+  try {
+    // 确保目标目录存在
+    if (!fs.existsSync(targetDir)) {
+      fs.mkdirSync(targetDir, { recursive: true })
+    }
+    
+    // 检查源目录是否存在
+    if (!fs.existsSync(skillPath)) {
+      return res.status(404).json({ error: `Source skill not found: ${skillPath}` })
+    }
+    
+    // 如果目标已存在
+    if (fs.existsSync(targetPath)) {
+      return res.status(409).json({ error: 'Skill already exists in project' })
+    }
+    
+    if (useSymlink) {
+      // 创建符号链接
+      fs.symlinkSync(skillPath, targetPath, 'dir')
+    } else {
+      // 复制目录
+      copyDir(skillPath, targetPath)
+    }
+    
+    console.log(`Added skill from ${skillPath} to ${targetPath}, useSymlink: ${useSymlink}`)
+    res.json({ success: true })
+  } catch (error) {
+    console.error('Error adding skill:', error)
+    res.status(500).json({ error: (error as Error).message })
+  }
+})
+
+// 移除 Skill
+skillsRouter.delete('/remove', (req, res) => {
+  const { skillName, projectPath, agentType } = req.body as {
+    skillName?: string
+    projectPath?: string
+    agentType?: string
+  }
+  
+  if (!skillName || !projectPath || !agentType) {
+    return res.status(400).json({ error: 'Missing required fields' })
+  }
+  
+  const agentConfig = AGENT_SKILL_DIRS[agentType]
+  if (!agentConfig) {
+    return res.status(400).json({ error: `Unknown agent type: ${agentType}` })
+  }
+  
+  const skillPath = path.join(projectPath, agentConfig.project, skillName)
+  
+  try {
+    if (!fs.existsSync(skillPath)) {
+      return res.status(404).json({ error: 'Skill not found in project' })
+    }
+    
+    const stats = fs.lstatSync(skillPath)
+    if (stats.isSymbolicLink()) {
+      fs.unlinkSync(skillPath)
+    } else {
+      fs.rmSync(skillPath, { recursive: true })
+    }
+    
+    console.log(`Removed skill ${skillName} from ${projectPath}`)
+    res.json({ success: true })
+  } catch (error) {
+    console.error('Error removing skill:', error)
+    res.status(500).json({ error: (error as Error).message })
+  }
+})
+
+// 获取 Skill 清单
+skillsRouter.get('/manifest', (req, res) => {
+  const { path: skillPath } = req.query as { path?: string }
+  
+  if (!skillPath) {
+    return res.status(400).json({ error: 'Missing path' })
+  }
+  
+  if (!fs.existsSync(skillPath)) {
+    return res.status(404).json({ error: 'Skill path not found' })
+  }
+  
+  const manifest = parseSkillManifest(skillPath)
+  res.json(manifest)
+})
+
+// 辅助函数：复制目录
+function copyDir(src: string, dest: string): void {
+  fs.mkdirSync(dest, { recursive: true })
+  
+  const entries = fs.readdirSync(src, { withFileTypes: true })
+  
+  for (const entry of entries) {
+    const srcPath = path.join(src, entry.name)
+    const destPath = path.join(dest, entry.name)
+    
+    if (entry.isDirectory()) {
+      copyDir(srcPath, destPath)
+    } else {
+      fs.copyFileSync(srcPath, destPath)
+    }
+  }
+}

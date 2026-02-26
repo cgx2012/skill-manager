@@ -1,0 +1,199 @@
+import { create } from 'zustand'
+import type { AgentType, Skill, MarketSkill, AppState } from '@/types'
+import * as api from '@/api'
+
+export const useAppStore = create<AppState>((set, get) => ({
+  // 当前选中的 Agent
+  selectedAgent: 'claude-code',
+  setSelectedAgent: (agent: AgentType) => set({ selectedAgent: agent }),
+  
+  // 当前选中的项目目录
+  currentProjectPath: '',
+  setCurrentProjectPath: (path: string) => set({ currentProjectPath: path }),
+  
+  // 项目中的 Skills
+  projectSkills: [],
+  setProjectSkills: (skills: Skill[]) => set({ projectSkills: skills }),
+  
+  // 本地库中的 Skills
+  localOfficialSkills: [],
+  localCustomSkills: [],
+  setLocalSkills: (official: Skill[], custom: Skill[]) => 
+    set({ localOfficialSkills: official, localCustomSkills: custom }),
+  
+  // 市场 Skills
+  marketSkills: [],
+  setMarketSkills: (skills: MarketSkill[]) => set({ marketSkills: skills }),
+  
+  // 搜索关键词
+  searchKeyword: '',
+  setSearchKeyword: (keyword: string) => set({ searchKeyword: keyword }),
+  
+  // 加载状态
+  isLoading: false,
+  setIsLoading: (loading: boolean) => set({ isLoading: loading }),
+  
+  // 错误信息
+  error: null as string | null,
+  setError: (error: string | null) => set({ error }),
+  
+  // Actions - 扫描项目 Skills
+  scanProjectSkills: async () => {
+    const { selectedAgent, currentProjectPath, setProjectSkills, setIsLoading, setError } = get()
+    
+    if (!currentProjectPath) {
+      setError('请选择项目目录')
+      return
+    }
+    
+    setIsLoading(true)
+    setError(null)
+    
+    try {
+      const response = await api.scanProjectSkills(selectedAgent, currentProjectPath)
+      setProjectSkills(response.data)
+    } catch (error) {
+      console.error('Scan project skills error:', error)
+      setError('扫描项目 Skills 失败')
+      setProjectSkills([])
+    } finally {
+      setIsLoading(false)
+    }
+  },
+  
+  // Actions - 扫描全局 Skills
+  scanGlobalSkills: async () => {
+    const { selectedAgent, setIsLoading, setError } = get()
+    
+    setIsLoading(true)
+    setError(null)
+    
+    try {
+      const response = await api.scanGlobalSkills(selectedAgent)
+      set({ projectSkills: response.data })
+    } catch (error) {
+      console.error('Scan global skills error:', error)
+      setError('扫描全局 Skills 失败')
+    } finally {
+      setIsLoading(false)
+    }
+  },
+  
+  // Actions - 添加 Skill
+  addSkill: async (skillPath: string, useSymlink = false) => {
+    const { selectedAgent, currentProjectPath, setIsLoading, setError, scanProjectSkills } = get()
+    
+    if (!currentProjectPath) {
+      setError('请选择项目目录')
+      return false
+    }
+    
+    setIsLoading(true)
+    setError(null)
+    
+    try {
+      await api.addSkill({
+        skillPath,
+        projectPath: currentProjectPath,
+        agentType: selectedAgent,
+        useSymlink
+      })
+      // 添加成功后重新扫描
+      await scanProjectSkills()
+      return true
+    } catch (error) {
+      console.error('Add skill error:', error)
+      setError('添加 Skill 失败')
+      return false
+    } finally {
+      setIsLoading(false)
+    }
+  },
+  
+  // Actions - 移除 Skill
+  removeSkill: async (skillName: string) => {
+    const { selectedAgent, currentProjectPath, setIsLoading, setError, scanProjectSkills } = get()
+    
+    if (!currentProjectPath) {
+      setError('请选择项目目录')
+      return false
+    }
+    
+    setIsLoading(true)
+    setError(null)
+    
+    try {
+      await api.removeSkill({
+        skillName,
+        projectPath: currentProjectPath,
+        agentType: selectedAgent
+      })
+      // 移除成功后重新扫描
+      await scanProjectSkills()
+      return true
+    } catch (error) {
+      console.error('Remove skill error:', error)
+      setError('移除 Skill 失败')
+      return false
+    } finally {
+      setIsLoading(false)
+    }
+  },
+  
+  // Actions - 搜索市场 Skills
+  searchMarketSkills: async (keyword: string, page = 1) => {
+    const { setMarketSkills, setIsLoading, setError } = get()
+    
+    setIsLoading(true)
+    setError(null)
+    
+    try {
+      const response = await api.searchSkills(keyword, page)
+      setMarketSkills(response.data.items)
+    } catch (error) {
+      console.error('Search market skills error:', error)
+      setError('搜索市场 Skills 失败')
+      setMarketSkills([])
+    } finally {
+      setIsLoading(false)
+    }
+  },
+  
+  // Actions - 获取热门 Skills
+  fetchTrendingSkills: async () => {
+    const { setMarketSkills, setIsLoading, setError } = get()
+    
+    setIsLoading(true)
+    setError(null)
+    
+    try {
+      const response = await api.getTrendingSkills()
+      setMarketSkills(response.data)
+    } catch (error) {
+      console.error('Fetch trending skills error:', error)
+      setError('获取热门 Skills 失败')
+      setMarketSkills([])
+    } finally {
+      setIsLoading(false)
+    }
+  },
+  
+  // Actions - 下载 Skill
+  downloadSkill: async (skillId: string, targetPath: string) => {
+    const { setIsLoading, setError } = get()
+    
+    setIsLoading(true)
+    setError(null)
+    
+    try {
+      await api.downloadSkill(skillId, targetPath)
+      return true
+    } catch (error) {
+      console.error('Download skill error:', error)
+      setError('下载 Skill 失败')
+      return false
+    } finally {
+      setIsLoading(false)
+    }
+  }
+}))
