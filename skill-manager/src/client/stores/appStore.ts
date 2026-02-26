@@ -23,6 +23,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   projectSkills: [],
   setProjectSkills: (skills: Skill[]) => set({ projectSkills: skills }),
   
+  // 全局 Skills
+  globalSkills: [],
+  setGlobalSkills: (skills: Skill[]) => set({ globalSkills: skills }),
+  
   // 本地库中的 Skills
   localOfficialSkills: [],
   localCustomSkills: [],
@@ -47,7 +51,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   
   // Actions - 扫描项目 Skills
   scanProjectSkills: async () => {
-    const { selectedAgent, currentProjectPath, setProjectSkills, setIsLoading, setError } = get()
+    const { selectedAgent, currentProjectPath, setProjectSkills, setGlobalSkills, setIsLoading, setError } = get()
     
     if (!currentProjectPath) {
       setError('请选择项目目录')
@@ -58,12 +62,18 @@ export const useAppStore = create<AppState>((set, get) => ({
     setError(null)
     
     try {
-      const response = await api.scanProjectSkills(selectedAgent, currentProjectPath)
-      setProjectSkills(response.data)
+      // 同时扫描项目 Skills 和全局 Skills
+      const [projectResponse, globalResponse] = await Promise.all([
+        api.scanProjectSkills(selectedAgent, currentProjectPath),
+        api.scanGlobalSkills(selectedAgent)
+      ])
+      setProjectSkills(projectResponse.data)
+      setGlobalSkills(globalResponse.data)
     } catch (error) {
-      console.error('Scan project skills error:', error)
-      setError('扫描项目 Skills 失败')
+      console.error('Scan skills error:', error)
+      setError('扫描 Skills 失败')
       setProjectSkills([])
+      setGlobalSkills([])
     } finally {
       setIsLoading(false)
     }
@@ -71,17 +81,18 @@ export const useAppStore = create<AppState>((set, get) => ({
   
   // Actions - 扫描全局 Skills
   scanGlobalSkills: async () => {
-    const { selectedAgent, setIsLoading, setError } = get()
+    const { selectedAgent, setGlobalSkills, setIsLoading, setError } = get()
     
     setIsLoading(true)
     setError(null)
     
     try {
       const response = await api.scanGlobalSkills(selectedAgent)
-      set({ projectSkills: response.data })
+      setGlobalSkills(response.data)
     } catch (error) {
       console.error('Scan global skills error:', error)
       setError('扫描全局 Skills 失败')
+      setGlobalSkills([])
     } finally {
       setIsLoading(false)
     }

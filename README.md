@@ -22,14 +22,15 @@ Skill Manager 是一款用于管理多个 AI 编码助手 Skills 的 Web 应用�
 ### 🎯 项目 Skills 管理
 - 支持选择不同的 AI Agent 类型
 - 扫描指定项目目录下的 Skills
+- **同时显示项目中的 Skills 和全局 Skills**
 - 显示 Skills 名称和描述
 - 一键移除不需要的 Skills
 - 支持软链接同步
 
 ### 📚 本地 Skill 库
 - 独立的本地 Skill 存储目录
-- 官方 Skills 和自定义 Skills 分区管理
-- 批量选择和添加
+- 扫描并查看全局 Skills
+- 支持在 Finder 中打开 Skill 目录
 
 ### 🛒 Skill 市场
 - 从 GitHub 搜索热门 Skills
@@ -72,12 +73,17 @@ npm install
 npm run dev
 ```
 
-服务启动后，在浏览器中打开 **http://localhost:5173**
+服务启动后：
+- 前端：http://localhost:5173
+- 后端 API：http://localhost:3001
 
 ### 构建
 
 ```bash
-# 构建前端
+# 构建前端和后端
+npm run build
+
+# 或仅构建前端
 npm run build:client
 ```
 
@@ -94,8 +100,7 @@ skill-manager/
 │   │   ├── types/       # TypeScript 类型
 │   │   └── constants/   # 常量配置
 │   └── server/          # 后端 Express 服务
-│       ├── routes/      # API 路由
-│       └── services/    # 业务服务
+│       └── routes/      # API 路由
 ├── public/              # 静态资源
 ├── package.json
 ├── vite.config.ts       # Vite 配置
@@ -114,6 +119,9 @@ skill-manager/
 | `/api/market/search` | GET | 搜索市场 Skills |
 | `/api/market/trending` | GET | 获取热门 Skills |
 | `/api/market/skill/:id` | GET | 获取 Skill 详情 |
+| `/api/config` | GET/POST | 获取/保存用户配置 |
+| `/api/dialog/folder` | POST | 打开文件夹选择对话框 |
+| `/api/dialog/open` | POST | 在文件管理器中打开目录 |
 
 ## 🔧 开发规范
 

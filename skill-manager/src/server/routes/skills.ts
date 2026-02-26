@@ -65,6 +65,7 @@ function parseSkillManifest(skillPath: string): { name: string; description: str
   
   return { name: skillName, description: '', version: '1.0.0' }
 }
+
 // 扫描技能目录
 function scanSkillsDir(dirPath: string): Array<{ id: string; name: string; description: string; path: string }> {
   const skills: Array<{ id: string; name: string; description: string; path: string }> = []
@@ -160,7 +161,7 @@ skillsRouter.post('/add', (req, res) => {
     return res.status(400).json({ error: `Unknown agent type: ${agentType}` })
   }
   
-  const targetDir = path.join(projectPath, agentConfig.project)
+  const targetDir = path.join(projectPath, agentConfig.project[0])
   const skillName = path.basename(skillPath)
   const targetPath = path.join(targetDir, skillName)
   
@@ -213,7 +214,7 @@ skillsRouter.delete('/remove', (req, res) => {
     return res.status(400).json({ error: `Unknown agent type: ${agentType}` })
   }
   
-  const skillPath = path.join(projectPath, agentConfig.project, skillName)
+  const skillPath = path.join(projectPath, agentConfig.project[0], skillName)
   
   try {
     if (!fs.existsSync(skillPath)) {

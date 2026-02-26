@@ -57,6 +57,14 @@ export interface AppState {
   projectSkills: Skill[]
   setProjectSkills: (skills: Skill[]) => void
   
+  // 全局 Skills
+  globalSkills: Skill[]
+  setGlobalSkills: (skills: Skill[]) => void
+  
+  // 本地库中的 Skills
+  projectSkills: Skill[]
+  setProjectSkills: (skills: Skill[]) => void
+  
   // 本地库中的 Skills
   localOfficialSkills: Skill[]
   localCustomSkills: Skill[]
