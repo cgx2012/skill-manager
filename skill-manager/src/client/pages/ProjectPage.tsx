@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react'
-import { FolderOpen, Trash2, RefreshCw, ChevronDown } from 'lucide-react'
+import { useState } from 'react'
+import { Trash2, RefreshCw, ChevronDown, ExternalLink, FolderOpen } from 'lucide-react'
 import { useAppStore } from '@/stores/appStore'
 import { AGENT_CONFIGS, getAgentConfig } from '@/constants'
-import type { Skill } from '@/types'
+import FolderPicker from '@/components/FolderPicker'
+import * as api from '@/api'
 
 export default function ProjectPage() {
   const {
@@ -18,54 +19,36 @@ export default function ProjectPage() {
 
   const [isDropdownOpen, setIsDropdownOpen] = useState(false)
 
-  // 模拟扫描 Skills
-  const scanProjectSkills = async () => {
-    if (!currentProjectPath) return
-
-    setIsLoading(true)
-    
-    // 模拟延迟
-    await new Promise(resolve => setTimeout(resolve, 1000))
-
-    // 模拟扫描结果
-    const mockSkills: Skill[] = [
-      {
-        id: '1',
-        name: 'git-workflow',
-        description: 'Git 工作流最佳实践，包含 commit、branch、merge 等操作指南',
-        path: `${currentProjectPath}/.claude/skills/git-workflow`,
-        author: 'claude-code',
-      },
-      {
-        id: '2',
-        name: 'code-review',
-        description: '代码审查指南，提供代码审查的标准和最佳实践',
-        path: `${currentProjectPath}/.claude/skills/code-review`,
-        author: 'anthropics',
-      },
-      {
-        id: '3',
-        name: 'typescript-best-practices',
-        description: 'TypeScript 最佳实践，包含类型设计、泛型、接口等',
-        path: `${currentProjectPath}/.claude/skills/typescript-best-practices`,
-        author: 'community',
-      },
-    ]
-
-    setProjectSkills(mockSkills)
-    setIsLoading(false)
+  // 使用 store 中的真实扫描方法
+  const handleScan = async () => {
+    const { scanProjectSkills: doScan } = useAppStore.getState()
+    await doScan()
   }
 
   // 移除 Skill
   const removeSkill = (skillId: string) => {
-    setProjectSkills(projectSkills.filter(s => s.id !== skillId))
+    const { removeSkill: doRemove } = useAppStore.getState()
+    doRemove(skillId)
   }
 
-  // 选择文件夹
-  const selectFolder = () => {
-    // 在实际应用中，这里会调用 Electron 的文件选择对话框
-    // 模拟选择文件夹
-    setCurrentProjectPath('/Users/cgx/my-project')
+  // 在文件管理器中打开目录
+  const openInFinder = async (skillPath: string) => {
+    try {
+      await api.openInFinder(skillPath)
+    } catch (error) {
+      console.error('Error opening directory:', error)
+    }
+  }
+
+  // 打开项目目录
+  const openProjectDir = async () => {
+    if (currentProjectPath) {
+      try {
+        await api.openInFinder(currentProjectPath)
+      } catch (error) {
+        console.error('Error opening directory:', error)
+      }
+    }
   }
 
   const currentAgentConfig = getAgentConfig(selectedAgent)
@@ -117,32 +100,30 @@ export default function ProjectPage() {
           {/* 项目路径 */}
           <div className="flex-1">
             <label className="text-sm text-slate-400 block mb-2">项目目录</label>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={currentProjectPath}
-                onChange={(e) => setCurrentProjectPath(e.target.value)}
-                placeholder="选择或输入项目目录路径"
-                className="flex-1 px-4 py-2 bg-background border border-border rounded-lg text-white placeholder-slate-500 focus:border-primary-light focus:outline-none"
-              />
-              <button
-                onClick={selectFolder}
-                className="px-4 py-2 bg-background border border-border rounded-lg text-slate-400 hover:text-white hover:border-primary-light transition-colors"
-              >
-                <FolderOpen size={20} />
-              </button>
-            </div>
+            <FolderPicker
+              value={currentProjectPath}
+              onChange={setCurrentProjectPath}
+              placeholder="选择或输入项目目录路径"
+            />
           </div>
 
           {/* 扫描按钮 */}
-          <div className="flex items-end">
+          <div className="flex items-end gap-2">
             <button
-              onClick={scanProjectSkills}
+              onClick={handleScan}
               disabled={!currentProjectPath || isLoading}
               className="flex items-center gap-2 px-6 py-2 bg-primary-light text-white rounded-lg hover:bg-primary transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <RefreshCw size={18} className={isLoading ? 'animate-spin' : ''} />
               扫描
+            </button>
+            <button
+              onClick={openProjectDir}
+              disabled={!currentProjectPath}
+              className="p-2 bg-background border border-border rounded-lg text-slate-400 hover:text-white hover:border-primary-light transition-colors disabled:opacity-50"
+              title="在 Finder 中打开项目目录"
+            >
+              <ExternalLink size={18} />
             </button>
           </div>
         </div>
@@ -163,7 +144,6 @@ export default function ProjectPage() {
           </div>
         ) : projectSkills.length === 0 ? (
           <div className="p-8 text-center text-slate-400">
-            <FolderOpen size={48} className="mx-auto mb-4 opacity-50" />
             <p>请选择项目目录并点击扫描</p>
           </div>
         ) : (
@@ -178,13 +158,22 @@ export default function ProjectPage() {
                   <p className="text-sm text-slate-400 mt-1">{skill.description}</p>
                   <p className="text-xs text-slate-500 mt-1 font-mono">{skill.path}</p>
                 </div>
-                <button
-                  onClick={() => removeSkill(skill.id)}
-                  className="p-2 text-slate-400 hover:text-red-400 hover:bg-red-400/10 rounded-lg transition-colors"
-                  title="移除 Skill"
-                >
-                  <Trash2 size={18} />
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => openInFinder(skill.path)}
+                    className="p-2 text-slate-400 hover:text-primary-light hover:bg-primary-light/10 rounded-lg transition-colors"
+                    title="在 Finder 中打开"
+                  >
+                    <FolderOpen size={18} />
+                  </button>
+                  <button
+                    onClick={() => removeSkill(skill.id)}
+                    className="p-2 text-slate-400 hover:text-red-400 hover:bg-red-400/10 rounded-lg transition-colors"
+                    title="移除 Skill"
+                  >
+                    <Trash2 size={18} />
+                  </button>
+                </div>
               </div>
             ))}
           </div>

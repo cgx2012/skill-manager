@@ -49,6 +49,9 @@ skill-manager/dist/
 skill-manager/dist-client/
 skill-manager/.env
 
+# Data directory (local storage)
+skill-manager/data/
+
 # OpenSpec
 .opencode/
 openspec/changes/

@@ -2,7 +2,8 @@ import express from 'express'
 import cors from 'cors'
 import { skillsRouter } from './routes/skills'
 import { marketRouter } from './routes/market'
-import { marketRouter } from './routes/market.js'
+import { configRouter } from './routes/config'
+import { dialogRouter } from './routes/dialog'
 
 const app = express()
 const PORT = process.env.PORT || 3001
@@ -19,6 +20,8 @@ app.get('/api/health', (_req, res) => {
 // 路由
 app.use('/api/skills', skillsRouter)
 app.use('/api/market', marketRouter)
+app.use('/api/config', configRouter)
+app.use('/api/dialog', dialogRouter)
 
 // 错误处理
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

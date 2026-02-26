@@ -6,18 +6,22 @@ import * as os from 'os'
 export const skillsRouter = Router()
 
 // Agent 类型对应的技能目录名称
-const AGENT_SKILL_DIRS: Record<string, { project: string; global: string }> = {
+const AGENT_SKILL_DIRS: Record<string, { project: string[]; global: string[] }> = {
   'claude-code': {
-    project: '.claude/skills',
-    global: path.join(os.homedir(), '.claude', 'skills')
+    project: ['.claude/skills'],
+    global: [path.join(os.homedir(), '.claude', 'skills')]
   },
   'codex': {
-    project: '.codex/skills',
-    global: path.join(os.homedir(), '.codex', 'skills')
+    project: ['.codex/skills'],
+    global: [path.join(os.homedir(), '.codex', 'skills')]
   },
   'opencode': {
-    project: '.opencode/skills',
-    global: path.join(os.homedir(), '.config', 'opencode', 'skills')
+    // OpenCode 同时支持 skill 和 skills
+    project: ['.opencode/skill', '.opencode/skills'],
+    global: [
+      path.join(os.homedir(), '.config', 'opencode', 'skill'),
+      path.join(os.homedir(), '.config', 'opencode', 'skills')
+    ]
   }
 }
 
@@ -29,7 +33,27 @@ function parseSkillManifest(skillPath: string): { name: string; description: str
   try {
     if (fs.existsSync(manifestPath)) {
       const content = fs.readFileSync(manifestPath, 'utf-8')
-      // 简单解析：第一行作为名称，后续内容作为描述
+      
+      // 检查是否使用 YAML frontmatter
+      if (content.startsWith('---')) {
+        const frontmatterEnd = content.indexOf('---', 3)
+        if (frontmatterEnd > 3) {
+          const frontmatter = content.slice(3, frontmatterEnd).trim()
+          // 解析 YAML frontmatter
+          const nameMatch = frontmatter.match(/^name:\s*(.+)$/m)
+          const descMatch = frontmatter.match(/^description:\s*(.+)$/m)
+          
+          if (nameMatch) {
+            return {
+              name: nameMatch[1].trim(),
+              description: descMatch ? descMatch[1].trim().slice(0, 200) : '',
+              version: '1.0.0'
+            }
+          }
+        }
+      }
+      
+      // 普通 Markdown 格式：第一行作为名称，后续内容作为描述
       const lines = content.split('\n').filter(l => l.trim())
       const name = lines[0]?.replace(/^#+\s*/, '').trim() || skillName
       const description = lines.slice(1).join(' ').trim().slice(0, 200) || ''
@@ -41,10 +65,9 @@ function parseSkillManifest(skillPath: string): { name: string; description: str
   
   return { name: skillName, description: '', version: '1.0.0' }
 }
-
 // 扫描技能目录
-function scanSkillsDir(dirPath: string): Array<{ name: string; description: string; path: string }> {
-  const skills: Array<{ name: string; description: string; path: string }> = []
+function scanSkillsDir(dirPath: string): Array<{ id: string; name: string; description: string; path: string }> {
+  const skills: Array<{ id: string; name: string; description: string; path: string }> = []
   
   if (!fs.existsSync(dirPath)) {
     return skills
@@ -57,6 +80,7 @@ function scanSkillsDir(dirPath: string): Array<{ name: string; description: stri
       const skillPath = path.join(dirPath, entry.name)
       const manifest = parseSkillManifest(skillPath)
       skills.push({
+        id: entry.name,
         name: manifest.name,
         description: manifest.description,
         path: skillPath
@@ -80,11 +104,17 @@ skillsRouter.get('/scan', (req, res) => {
     return res.status(400).json({ error: `Unknown agent type: ${agentType}` })
   }
   
-  const skillsPath = path.join(projectPath as string, agentConfig.project)
-  const skills = scanSkillsDir(skillsPath)
+  // 扫描多个可能的目录
+  let allSkills: Array<{ id: string; name: string; description: string; path: string }> = []
+  for (const skillSubDir of agentConfig.project) {
+    const skillsPath = path.join(projectPath as string, skillSubDir)
+    const skills = scanSkillsDir(skillsPath)
+    allSkills = [...allSkills, ...skills]
+    console.log(`Scanning ${skillsPath}: found ${skills.length}`)
+  }
   
-  console.log(`Scanning ${agentType} skills in ${projectPath}: found ${skills.length}`)
-  res.json(skills)
+  console.log(`Scanning ${agentType} skills in ${projectPath}: found ${allSkills.length} total`)
+  res.json(allSkills)
 })
 
 // 扫描全局 Skills
@@ -100,10 +130,16 @@ skillsRouter.get('/global', (req, res) => {
     return res.status(400).json({ error: `Unknown agent type: ${agentType}` })
   }
   
-  const skills = scanSkillsDir(agentConfig.global)
+  // 扫描多个可能的全局目录
+  let allSkills: Array<{ id: string; name: string; description: string; path: string }> = []
+  for (const globalPath of agentConfig.global) {
+    const skills = scanSkillsDir(globalPath)
+    allSkills = [...allSkills, ...skills]
+    console.log(`Scanning global ${globalPath}: found ${skills.length}`)
+  }
   
-  console.log(`Scanning global ${agentType} skills: found ${skills.length}`)
-  res.json(skills)
+  console.log(`Scanning global ${agentType} skills: found ${allSkills.length} total`)
+  res.json(allSkills)
 })
 
 // 添加 Skill 到项目

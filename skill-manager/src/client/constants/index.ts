@@ -20,8 +20,8 @@ export const AGENT_CONFIGS: AgentConfig[] = [
     type: 'opencode',
     name: 'OpenCode',
     icon: '⚡',
-    globalPath: '~/.config/opencode/skills',
-    projectPath: '.opencode/skills',
+    globalPath: '~/.config/opencode/skill (~/.config/opencode/skills)',
+    projectPath: '.opencode/skill (.opencode/skills)',
   },
 ]
 

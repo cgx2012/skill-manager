@@ -1,13 +1,20 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import Sidebar from './components/Sidebar'
 import ProjectPage from './pages/ProjectPage'
 import LocalLibraryPage from './pages/LocalLibraryPage'
 import MarketPage from './pages/MarketPage'
+import { useAppStore } from './stores/appStore'
 
 type Page = 'project' | 'library' | 'market'
 
 function App() {
   const [currentPage, setCurrentPage] = useState<Page>('project')
+  const loadConfig = useAppStore((state) => state.loadConfig)
+  
+  // 应用启动时加载配置
+  useEffect(() => {
+    loadConfig()
+  }, [loadConfig])
 
   return (
     <div className="flex h-screen bg-background">

@@ -38,4 +38,21 @@ export const getSkillDetails = (id: string) => api.get(`/market/skill/${id}`)
 export const getSkillsByCategory = (category: string) =>
   api.get(`/market/category/${category}`)
 
+// Config APIs
+export const getConfig = () => api.get('/config')
+
+export const saveConfig = (data: { agentType?: string; projectPath?: string }) =>
+  api.post('/config', data)
+
+// Dialog APIs
+export const getFolderDialog = () => api.post('/dialog/folder')
+
+export const getDirectoryContents = (dirPath: string) =>
+  api.get('/dialog/directory', { params: { path: dirPath } })
+
+// 在文件管理器中打开目录
+export const openInFinder = (dirPath: string) =>
+  api.post('/dialog/open', { path: dirPath })
+
+
 export default api

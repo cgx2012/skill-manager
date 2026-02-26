@@ -5,11 +5,19 @@ import * as api from '@/api'
 export const useAppStore = create<AppState>((set, get) => ({
   // 当前选中的 Agent
   selectedAgent: 'claude-code',
-  setSelectedAgent: (agent: AgentType) => set({ selectedAgent: agent }),
+  setSelectedAgent: (agent: AgentType) => {
+    set({ selectedAgent: agent })
+    // 自动保存配置
+    get().saveConfig({ agentType: agent })
+  },
   
   // 当前选中的项目目录
   currentProjectPath: '',
-  setCurrentProjectPath: (path: string) => set({ currentProjectPath: path }),
+  setCurrentProjectPath: (path: string) => {
+    set({ currentProjectPath: path })
+    // 自动保存配置
+    get().saveConfig({ projectPath: path })
+  },
   
   // 项目中的 Skills
   projectSkills: [],
@@ -115,7 +123,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const { selectedAgent, currentProjectPath, setIsLoading, setError, scanProjectSkills } = get()
     
     if (!currentProjectPath) {
-      setError('请选择项目目录')
+      setError('请选择项目目录目录')
       return false
     }
     
@@ -194,6 +202,27 @@ export const useAppStore = create<AppState>((set, get) => ({
       return false
     } finally {
       setIsLoading(false)
+    }
+  },
+  
+  // Actions - 加载配置
+  loadConfig: async () => {
+    try {
+      const response = await api.getConfig()
+      const { agentType, projectPath } = response.data
+      if (agentType) set({ selectedAgent: agentType })
+      if (projectPath) set({ currentProjectPath: projectPath })
+    } catch (error) {
+      console.error('Load config error:', error)
+    }
+  },
+  
+  // Actions - 保存配置
+  saveConfig: async (data: { agentType?: string; projectPath?: string }) => {
+    try {
+      await api.saveConfig(data)
+    } catch (error) {
+      console.error('Save config error:', error)
     }
   }
 }))
