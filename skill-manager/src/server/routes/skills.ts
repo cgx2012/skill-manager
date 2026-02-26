@@ -332,3 +332,47 @@ skillsRouter.post('/add-global', (req, res) => {
   }
 })
 
+// 备份 Skill 到本地库
+skillsRouter.post('/backup-to-local', (req, res) => {
+  const { skillPath, target } = req.body as {
+    skillPath?: string
+    target?: 'official' | 'custom'
+  }
+
+  if (!skillPath || !target) {
+    return res.status(400).json({ error: 'Missing required fields' })
+  }
+
+  // 目标目录
+  const dataDir = path.join(process.cwd(), 'data', 'skills')
+  const targetDir = path.join(dataDir, target)
+  const skillName = path.basename(skillPath)
+  const targetPath = path.join(targetDir, skillName)
+
+  try {
+    // 确保目标目录存在
+    if (!fs.existsSync(targetDir)) {
+      fs.mkdirSync(targetDir, { recursive: true })
+      console.log(`Created local skills directory: ${targetDir}`)
+    }
+
+    // 检查源目录是否存在
+    if (!fs.existsSync(skillPath)) {
+      return res.status(404).json({ error: `Source skill not found: ${skillPath}` })
+    }
+
+    // 如果目标已存在
+    if (fs.existsSync(targetPath)) {
+      return res.status(409).json({ error: 'Skill already exists in local library' })
+    }
+
+    // 复制目录
+    copyDir(skillPath, targetPath)
+
+    console.log(`Backed up skill from ${skillPath} to local ${targetPath}`)
+    res.json({ success: true })
+  } catch (error) {
+    console.error('Error backing up skill to local:', error)
+    res.status(500).json({ error: (error as Error).message })
+  }
+})

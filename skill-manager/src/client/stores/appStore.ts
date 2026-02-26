@@ -171,6 +171,30 @@ export const useAppStore = create<AppState>((set, get) => ({
       setIsLoading(false)
     }
   },
+  
+  // Actions - 备份 Skill 到本地库
+  backupSkillToLocal: async (skillPath: string, target: 'official' | 'custom') => {
+    const { setIsLoading, setError, scanLocalSkills } = get()
+    
+    setIsLoading(true)
+    setError(null)
+    
+    try {
+      await api.backupSkillToLocal({
+        skillPath,
+        target
+      })
+      // 备份成功后重新扫描本地库
+      await scanLocalSkills()
+      return true
+    } catch (error) {
+      console.error('Backup skill to local error:', error)
+      setError('备份 Skill 到本地库失败')
+      return false
+    } finally {
+      setIsLoading(false)
+    }
+  },
 
   // Actions - 移除 Skill
   removeSkill: async (skillName: string) => {

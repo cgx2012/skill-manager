@@ -26,6 +26,10 @@ export const addSkill = (data: { skillPath: string; projectPath: string; agentTy
 export const addSkillToGlobal = (data: { skillPath: string; agentType: string }) =>
   api.post('/skills/add-global', data)
 
+// 备份 Skill 到本地库
+export const backupSkillToLocal = (data: { skillPath: string; target: 'official' | 'custom' }) =>
+  api.post('/skills/backup-to-local', data)
+
 export const removeSkill = (data: { skillName: string; projectPath: string; agentType: string }) =>
   api.delete('/skills/remove', { data })
 

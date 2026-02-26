@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Trash2, RefreshCw, ChevronDown, ExternalLink, FolderOpen } from 'lucide-react'
+import { Trash2, RefreshCw, ChevronDown, ExternalLink, FolderOpen, Download } from 'lucide-react'
 import { useAppStore } from '@/stores/appStore'
 import { AGENT_CONFIGS, getAgentConfig } from '@/constants'
 import FolderPicker from '@/components/FolderPicker'
+import BackupSkillDialog from '@/components/BackupSkillDialog'
 import * as api from '@/api'
 
 export default function ProjectPage() {
@@ -13,13 +14,23 @@ export default function ProjectPage() {
     setCurrentProjectPath,
     projectSkills,
     globalSkills,
-    setProjectSkills,
+    localOfficialSkills,
+    localCustomSkills,
     isLoading,
-    setIsLoading,
+    backupSkillToLocal
   } = useAppStore()
 
   const [isDropdownOpen, setIsDropdownOpen] = useState(false)
   const [activeTab, setActiveTab] = useState<'project' | 'global'>('project')
+  const [backupDialog, setBackupDialog] = useState<{
+    isOpen: boolean
+    skillPath: string
+    skillName: string
+  }>({
+    isOpen: false,
+    skillPath: '',
+    skillName: ''
+  })
 
   // 使用 store 中的真实扫描方法
   const handleScan = async () => {
@@ -51,6 +62,39 @@ export default function ProjectPage() {
         console.error('Error opening directory:', error)
       }
     }
+  }
+
+  // 检查 Skill 是否已存在于本地库
+  const isSkillInLocalLibrary = (skillName: string): boolean => {
+    const allLocalSkills = [...localOfficialSkills, ...localCustomSkills]
+    return allLocalSkills.some(s => s.id === skillName)
+  }
+
+  // 打开备份弹窗
+  const openBackupDialog = (skillPath: string, skillName: string) => {
+    setBackupDialog({
+      isOpen: true,
+      skillPath,
+      skillName
+    })
+  }
+
+  // 备份到官方
+  const handleBackupToOfficial = async () => {
+    const success = await backupSkillToLocal(backupDialog.skillPath, 'official')
+    if (success) {
+      alert(`已将 ${backupDialog.skillName} 备份到官方 Skills`)
+    }
+    setBackupDialog({ isOpen: false, skillPath: '', skillName: '' })
+  }
+
+  // 备份到自定义
+  const handleBackupToCustom = async () => {
+    const success = await backupSkillToLocal(backupDialog.skillPath, 'custom')
+    if (success) {
+      alert(`已将 ${backupDialog.skillName} 备份到自定义 Skills`)
+    }
+    setBackupDialog({ isOpen: false, skillPath: '', skillName: '' })
   }
 
   const currentAgentConfig = getAgentConfig(selectedAgent)
@@ -170,34 +214,46 @@ export default function ProjectPage() {
             </div>
           ) : (
             <div className="divide-y divide-border">
-              {projectSkills.map((skill) => (
-                <div
-                  key={skill.id}
-                  className="p-4 flex items-start justify-between hover:bg-background transition-colors"
-                >
-                  <div className="flex-1">
-                    <h4 className="font-medium text-white">{skill.name}</h4>
-                    <p className="text-sm text-slate-400 mt-1">{skill.description}</p>
-                    <p className="text-xs text-slate-500 mt-1 font-mono">{skill.path}</p>
+              {projectSkills.map((skill) => {
+                const inLibrary = isSkillInLocalLibrary(skill.id)
+                return (
+                  <div
+                    key={skill.id}
+                    className="p-4 flex items-start justify-between hover:bg-background transition-colors"
+                  >
+                    <div className="flex-1">
+                      <h4 className="font-medium text-white">{skill.name}</h4>
+                      <p className="text-sm text-slate-400 mt-1">{skill.description}</p>
+                      <p className="text-xs text-slate-500 mt-1 font-mono">{skill.path}</p>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      {!inLibrary && (
+                        <button
+                          onClick={() => openBackupDialog(skill.path, skill.name)}
+                          className="p-2 text-slate-400 hover:text-primary-light hover:bg-primary-light/10 rounded-lg transition-colors"
+                          title="备份到本地库"
+                        >
+                          <Download size={18} />
+                        </button>
+                      )}
+                      <button
+                        onClick={() => openInFinder(skill.path)}
+                        className="p-2 text-slate-400 hover:text-primary-light hover:bg-primary-light/10 rounded-lg transition-colors"
+                        title="在 Finder 中打开"
+                      >
+                        <FolderOpen size={18} />
+                      </button>
+                      <button
+                        onClick={() => removeSkill(skill.id)}
+                        className="p-2 text-slate-400 hover:text-red-400 hover:bg-red-400/10 rounded-lg transition-colors"
+                        title="移除 Skill"
+                      >
+                        <Trash2 size={18} />
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => openInFinder(skill.path)}
-                      className="p-2 text-slate-400 hover:text-primary-light hover:bg-primary-light/10 rounded-lg transition-colors"
-                      title="在 Finder 中打开"
-                    >
-                      <FolderOpen size={18} />
-                    </button>
-                    <button
-                      onClick={() => removeSkill(skill.id)}
-                      className="p-2 text-slate-400 hover:text-red-400 hover:bg-red-400/10 rounded-lg transition-colors"
-                      title="移除 Skill"
-                    >
-                      <Trash2 size={18} />
-                    </button>
-                  </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
           )
         ) : (
@@ -208,31 +264,52 @@ export default function ProjectPage() {
             </div>
           ) : (
             <div className="divide-y divide-border">
-              {globalSkills.map((skill) => (
-                <div
-                  key={skill.id}
-                  className="p-4 flex items-start justify-between hover:bg-background transition-colors"
-                >
-                  <div className="flex-1">
-                    <h4 className="font-medium text-white">{skill.name}</h4>
-                    <p className="text-sm text-slate-400 mt-1">{skill.description}</p>
-                    <p className="text-xs text-slate-500 mt-1 font-mono">{skill.path}</p>
+              {globalSkills.map((skill) => {
+                const inLibrary = isSkillInLocalLibrary(skill.id)
+                return (
+                  <div
+                    key={skill.id}
+                    className="p-4 flex items-start justify-between hover:bg-background transition-colors"
+                  >
+                    <div className="flex-1">
+                      <h4 className="font-medium text-white">{skill.name}</h4>
+                      <p className="text-sm text-slate-400 mt-1">{skill.description}</p>
+                      <p className="text-xs text-slate-500 mt-1 font-mono">{skill.path}</p>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      {!inLibrary && (
+                        <button
+                          onClick={() => openBackupDialog(skill.path, skill.name)}
+                          className="p-2 text-slate-400 hover:text-primary-light hover:bg-primary-light/10 rounded-lg transition-colors"
+                          title="备份到本地库"
+                        >
+                          <Download size={18} />
+                        </button>
+                      )}
+                      <button
+                        onClick={() => openInFinder(skill.path)}
+                        className="p-2 text-slate-400 hover:text-primary-light hover:bg-primary-light/10 rounded-lg transition-colors"
+                        title="在 Finder 中打开"
+                      >
+                        <FolderOpen size={18} />
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => openInFinder(skill.path)}
-                      className="p-2 text-slate-400 hover:text-primary-light hover:bg-primary-light/10 rounded-lg transition-colors"
-                      title="在 Finder 中打开"
-                    >
-                      <FolderOpen size={18} />
-                    </button>
-                  </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
           )
         )}
       </div>
+
+      {/* 备份弹窗 */}
+      <BackupSkillDialog
+        isOpen={backupDialog.isOpen}
+        onClose={() => setBackupDialog({ isOpen: false, skillPath: '', skillName: '' })}
+        onBackupToOfficial={handleBackupToOfficial}
+        onBackupToCustom={handleBackupToCustom}
+        skillName={backupDialog.skillName}
+      />
     </div>
   )
 }
