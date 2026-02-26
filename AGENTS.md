@@ -206,6 +206,32 @@ git commit -m "docs: 更新 README"
 
 ## AI Agent 使用指南
 
+### OpenSpec 工作流
+
+使用 OpenSpec 进行需求管理和实现跟踪：
+
+```bash
+# 创建新变更
+openspec new change "feature-name"
+
+# 查看变更状态
+openspec status --change "feature-name"
+
+# 开始实现
+/opsx-apply feature-name
+
+# 归档完成的变化
+/opsx-archive feature-name
+```
+
+**Artifact 说明：**
+- `proposal.md`: 变更提案，说明为什么需要这个变更
+- `design.md`: 技术设计方案
+- `specs/`: 详细的需求规格
+- `tasks.md`: 实现任务清单
+
+**注意**: OpenSpec 位于项目根目录 `openspec/`
+
 ### 开发流程
 
 1. **理解需求**: 先阅读 SPEC.md 和 AGENTS.md

@@ -148,6 +148,30 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
   
+  // Actions - 添加 Skill 到全局
+  addSkillToGlobal: async (skillPath: string) => {
+    const { selectedAgent, setIsLoading, setError, scanGlobalSkills } = get()
+    
+    setIsLoading(true)
+    setError(null)
+    
+    try {
+      await api.addSkillToGlobal({
+        skillPath,
+        agentType: selectedAgent
+      })
+      // 添加成功后重新扫描全局 Skills
+      await scanGlobalSkills()
+      return true
+    } catch (error) {
+      console.error('Add skill to global error:', error)
+      setError('添加 Skill 到全局失败')
+      return false
+    } finally {
+      setIsLoading(false)
+    }
+  },
+
   // Actions - 移除 Skill
   removeSkill: async (skillName: string) => {
     const { selectedAgent, currentProjectPath, setIsLoading, setError, scanProjectSkills } = get()

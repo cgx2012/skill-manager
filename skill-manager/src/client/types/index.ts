@@ -88,6 +88,7 @@ export interface AppState {
   scanGlobalSkills: () => Promise<void>
   scanLocalSkills: () => Promise<void>
   addSkill: (skillPath: string, useSymlink?: boolean) => Promise<boolean>
+  addSkillToGlobal: (skillPath: string) => Promise<boolean>
   removeSkill: (skillName: string) => Promise<boolean>
   searchMarketSkills: (keyword: string, page?: number) => Promise<void>
   fetchTrendingSkills: () => Promise<void>

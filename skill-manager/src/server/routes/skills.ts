@@ -283,3 +283,52 @@ function copyDir(src: string, dest: string): void {
     }
   }
 }
+// 添加 Skill 到全局目录
+skillsRouter.post('/add-global', (req, res) => {
+  const { skillPath, agentType } = req.body as {
+    skillPath?: string
+    agentType?: string
+  }
+
+  if (!skillPath || !agentType) {
+    return res.status(400).json({ error: 'Missing required fields' })
+  }
+
+  const agentConfig = AGENT_SKILL_DIRS[agentType]
+  if (!agentConfig) {
+    return res.status(400).json({ error: `Unknown agent type: ${agentType}` })
+  }
+
+  // 使用第一个全局目录作为目标
+  const targetDir = agentConfig.global[0]
+  const skillName = path.basename(skillPath)
+  const targetPath = path.join(targetDir, skillName)
+
+  try {
+    // 确保目标目录存在
+    if (!fs.existsSync(targetDir)) {
+      fs.mkdirSync(targetDir, { recursive: true })
+      console.log(`Created global skills directory: ${targetDir}`)
+    }
+
+    // 检查源目录是否存在
+    if (!fs.existsSync(skillPath)) {
+      return res.status(404).json({ error: `Source skill not found: ${skillPath}` })
+    }
+
+    // 如果目标已存在
+    if (fs.existsSync(targetPath)) {
+      return res.status(409).json({ error: 'Skill already exists in global' })
+    }
+
+    // 复制目录
+    copyDir(skillPath, targetPath)
+
+    console.log(`Added skill from ${skillPath} to global ${targetPath}`)
+    res.json({ success: true })
+  } catch (error) {
+    console.error('Error adding skill to global:', error)
+    res.status(500).json({ error: (error as Error).message })
+  }
+})
+

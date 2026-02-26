@@ -1,18 +1,25 @@
 import { useState, useEffect } from 'react'
-import { Download, Trash2, Upload, Check, Star, RefreshCw, FolderOpen } from 'lucide-react'
+import { Check, RefreshCw, FolderOpen, Upload } from 'lucide-react'
 import { useAppStore } from '@/stores/appStore'
+import AddSkillDialog from '@/components/AddSkillDialog'
+import type { Skill } from '@/types'
 
 export default function LocalLibraryPage() {
   const {
     localOfficialSkills,
     localCustomSkills,
-    setLocalSkills,
     isLoading,
-    setIsLoading,
+    selectedAgent,
+    currentProjectPath,
+    addSkill,
+    addSkillToGlobal,
+    setError
   } = useAppStore()
 
   const [selectedSkills, setSelectedSkills] = useState<Set<string>>(new Set())
   const [activeTab, setActiveTab] = useState<'official' | 'custom'>('official')
+  const [showDialog, setShowDialog] = useState(false)
+  const [isAdding, setIsAdding] = useState(false)
 
   // 加载本地 Skills
   useEffect(() => {
@@ -21,6 +28,11 @@ export default function LocalLibraryPage() {
   }, [])
 
   const currentSkills = activeTab === 'official' ? localOfficialSkills : localCustomSkills
+
+  // 获取选中的 Skills 的完整信息
+  const getSelectedSkillsInfo = (): Skill[] => {
+    return currentSkills.filter(s => selectedSkills.has(s.id))
+  }
 
   // 切换选择
   const toggleSelect = (skillId: string) => {
@@ -58,11 +70,68 @@ export default function LocalLibraryPage() {
     }
   }
 
+  // 点击添加按钮 - 显示选择弹窗
+  const handleAddClick = () => {
+    if (selectedSkills.size === 0) return
+    setShowDialog(true)
+  }
+
+  // 添加到全局
+  const handleAddToGlobal = async () => {
+    setIsAdding(true)
+    const skillsToAdd = getSelectedSkillsInfo()
+    
+    try {
+      for (const skill of skillsToAdd) {
+        const success = await addSkillToGlobal(skill.path)
+        if (!success) {
+          setError(`添加 ${skill.name} 到全局失败`)
+          setShowDialog(false)
+          setIsAdding(false)
+          return
+        }
+      }
+      alert(`已将 ${skillsToAdd.length} 个 Skills 添加到全局`)
+      setSelectedSkills(new Set())
+      setShowDialog(false)
+    } catch (error) {
+      console.error('Error adding to global:', error)
+      setError('添加 Skills 到全局失败')
+    } finally {
+      setIsAdding(false)
+    }
+  }
+
   // 添加到项目
-  const addToProject = () => {
-    console.log('添加到项目:', selectedSkills)
-    alert(`已将 ${selectedSkills.size} 个 Skills 添加到项目`)
-    setSelectedSkills(new Set())
+  const handleAddToProject = async () => {
+    if (!currentProjectPath) {
+      setError('请先在项目页面配置项目地址')
+      setShowDialog(false)
+      return
+    }
+
+    setIsAdding(true)
+    const skillsToAdd = getSelectedSkillsInfo()
+    
+    try {
+      for (const skill of skillsToAdd) {
+        const success = await addSkill(skill.path)
+        if (!success) {
+          setError(`添加 ${skill.name} 到项目失败`)
+          setShowDialog(false)
+          setIsAdding(false)
+          return
+        }
+      }
+      alert(`已将 ${skillsToAdd.length} 个 Skills 添加到项目`)
+      setSelectedSkills(new Set())
+      setShowDialog(false)
+    } catch (error) {
+      console.error('Error adding to project:', error)
+      setError('添加 Skills 到项目失败')
+    } finally {
+      setIsAdding(false)
+    }
   }
 
   return (
@@ -70,7 +139,7 @@ export default function LocalLibraryPage() {
       {/* 页面标题 */}
       <div className="mb-6">
         <h2 className="text-2xl font-bold text-white">本地 Skill 库</h2>
-        <p className="text-slate-400 mt-1">管理本地存储的 Skills，可批量添加到项目</p>
+        <p className="text-slate-400 mt-1">管理本地存储的 Skills，可批量添加到项目或全局</p>
       </div>
 
       {/* 操作栏 */}
@@ -106,12 +175,12 @@ export default function LocalLibraryPage() {
             刷新
           </button>
           <button
-            onClick={addToProject}
-            disabled={selectedSkills.size === 0}
+            onClick={handleAddClick}
+            disabled={selectedSkills.size === 0 || isAdding}
             className="flex items-center gap-2 px-4 py-2 bg-primary-light text-white rounded-lg hover:bg-primary transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Upload size={16} />
-            添加到项目
+            添加到
           </button>
         </div>
       </div>
@@ -195,6 +264,18 @@ export default function LocalLibraryPage() {
           </div>
         )}
       </div>
+
+      {/* 添加目标选择弹窗 */}
+      <AddSkillDialog
+        isOpen={showDialog}
+        onClose={() => setShowDialog(false)}
+        onAddToGlobal={handleAddToGlobal}
+        onAddToProject={handleAddToProject}
+        hasProjectPath={!!currentProjectPath}
+        projectPath={currentProjectPath}
+        agentType={selectedAgent}
+        skillCount={selectedSkills.size}
+      />
     </div>
   )
 }

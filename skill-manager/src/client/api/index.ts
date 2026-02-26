@@ -22,6 +22,10 @@ export const scanLocalSkills = () =>
 export const addSkill = (data: { skillPath: string; projectPath: string; agentType: string; useSymlink?: boolean }) =>
   api.post('/skills/add', data)
 
+// 添加 Skill 到全局目录
+export const addSkillToGlobal = (data: { skillPath: string; agentType: string }) =>
+  api.post('/skills/add-global', data)
+
 export const removeSkill = (data: { skillName: string; projectPath: string; agentType: string }) =>
   api.delete('/skills/remove', { data })
 
