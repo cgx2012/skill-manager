@@ -98,6 +98,25 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
   
+  // Actions - 扫描本地 Skills
+  scanLocalSkills: async () => {
+    const { setLocalSkills, setIsLoading, setError } = get()
+    
+    setIsLoading(true)
+    setError(null)
+    
+    try {
+      const response = await api.scanLocalSkills()
+      setLocalSkills(response.data.official, response.data.custom)
+    } catch (error) {
+      console.error('Scan local skills error:', error)
+      setError('扫描本地 Skills 失败')
+      setLocalSkills([], [])
+    } finally {
+      setIsLoading(false)
+    }
+  },
+  
   // Actions - 添加 Skill
   addSkill: async (skillPath: string, useSymlink = false) => {
     const { selectedAgent, currentProjectPath, setIsLoading, setError, scanProjectSkills } = get()

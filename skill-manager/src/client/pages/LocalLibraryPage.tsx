@@ -1,12 +1,9 @@
 import { useState, useEffect } from 'react'
 import { Download, Trash2, Upload, Check, Star, RefreshCw, FolderOpen } from 'lucide-react'
 import { useAppStore } from '@/stores/appStore'
-import type { Skill } from '@/types'
-import * as api from '@/api'
 
 export default function LocalLibraryPage() {
   const {
-    selectedAgent,
     localOfficialSkills,
     localCustomSkills,
     setLocalSkills,
@@ -17,31 +14,11 @@ export default function LocalLibraryPage() {
   const [selectedSkills, setSelectedSkills] = useState<Set<string>>(new Set())
   const [activeTab, setActiveTab] = useState<'official' | 'custom'>('official')
 
-  // 加载全局 Skills
+  // 加载本地 Skills
   useEffect(() => {
-    const loadGlobalSkills = async () => {
-      setIsLoading(true)
-      try {
-        const response = await api.scanGlobalSkills(selectedAgent)
-        // 将扫描结果分为 official 和 custom（这里简单处理，都放在 custom）
-        const skills = response.data.map((s: { name: string; description: string; path: string }, idx: number) => ({
-          id: String(idx + 1),
-          name: s.name,
-          description: s.description,
-          path: s.path,
-          author: 'local'
-        }))
-        setLocalSkills([], skills)
-      } catch (error) {
-        console.error('Error loading global skills:', error)
-        setLocalSkills([], [])
-      } finally {
-        setIsLoading(false)
-      }
-    }
-    
-    loadGlobalSkills()
-  }, [selectedAgent])
+    const { scanLocalSkills: loadLocal } = useAppStore.getState()
+    loadLocal()
+  }, [])
 
   const currentSkills = activeTab === 'official' ? localOfficialSkills : localCustomSkills
 
@@ -67,27 +44,14 @@ export default function LocalLibraryPage() {
 
   // 刷新列表
   const refreshSkills = async () => {
-    setIsLoading(true)
-    try {
-      const response = await api.scanGlobalSkills(selectedAgent)
-      const skills = response.data.map((s: { name: string; description: string; path: string }, idx: number) => ({
-        id: String(idx + 1),
-        name: s.name,
-        description: s.description,
-        path: s.path,
-        author: 'local'
-      }))
-      setLocalSkills([], skills)
-    } catch (error) {
-      console.error('Error refreshing skills:', error)
-    } finally {
-      setIsLoading(false)
-    }
+    const { scanLocalSkills: loadLocal } = useAppStore.getState()
+    await loadLocal()
   }
 
   // 在 Finder 中打开
   const openInFinder = async (skillPath: string) => {
     try {
+      const { default: api } = await import('@/api')
       await api.openInFinder(skillPath)
     } catch (error) {
       console.error('Error opening directory:', error)
@@ -152,6 +116,32 @@ export default function LocalLibraryPage() {
         </div>
       </div>
 
+      {/* Tab 切换 */}
+      <div className="bg-background-card rounded-lg mb-4">
+        <div className="flex border-b border-border">
+          <button
+            onClick={() => setActiveTab('official')}
+            className={`px-4 py-3 font-medium transition-colors ${
+              activeTab === 'official'
+                ? 'text-primary-light border-b-2 border-primary-light'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            官方 Skills ({localOfficialSkills.length})
+          </button>
+          <button
+            onClick={() => setActiveTab('custom')}
+            className={`px-4 py-3 font-medium transition-colors ${
+              activeTab === 'custom'
+                ? 'text-primary-light border-b-2 border-primary-light'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            自定义 Skills ({localCustomSkills.length})
+          </button>
+        </div>
+      </div>
+
       {/* Skills 列表 */}
       <div className="bg-background-card rounded-lg">
         {isLoading ? (
@@ -161,8 +151,8 @@ export default function LocalLibraryPage() {
           </div>
         ) : currentSkills.length === 0 ? (
           <div className="p-8 text-center text-slate-400">
-            <p>暂无全局 Skills</p>
-            <p className="text-sm mt-2">当前 Agent: {selectedAgent}</p>
+            <p>暂无{activeTab === 'official' ? '官方' : '自定义'} Skills</p>
+            <p className="text-sm mt-2">可从市场下载或添加自定义 Skills</p>
           </div>
         ) : (
           <div className="divide-y divide-border">

@@ -44,6 +44,7 @@ export interface ProjectConfig {
 }
 
 // 应用状态
+// 应用状态
 export interface AppState {
   // 当前选中的 Agent
   selectedAgent: AgentType
@@ -60,10 +61,6 @@ export interface AppState {
   // 全局 Skills
   globalSkills: Skill[]
   setGlobalSkills: (skills: Skill[]) => void
-  
-  // 本地库中的 Skills
-  projectSkills: Skill[]
-  setProjectSkills: (skills: Skill[]) => void
   
   // 本地库中的 Skills
   localOfficialSkills: Skill[]
@@ -89,9 +86,12 @@ export interface AppState {
   // Actions
   scanProjectSkills: () => Promise<void>
   scanGlobalSkills: () => Promise<void>
+  scanLocalSkills: () => Promise<void>
   addSkill: (skillPath: string, useSymlink?: boolean) => Promise<boolean>
   removeSkill: (skillName: string) => Promise<boolean>
   searchMarketSkills: (keyword: string, page?: number) => Promise<void>
   fetchTrendingSkills: () => Promise<void>
   downloadSkill: (skillId: string, targetPath: string) => Promise<boolean>
+  loadConfig: () => Promise<void>
+  saveConfig: (data: { agentType?: string; projectPath?: string }) => Promise<void>
 }

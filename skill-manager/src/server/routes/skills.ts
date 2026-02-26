@@ -143,6 +143,20 @@ skillsRouter.get('/global', (req, res) => {
   res.json(allSkills)
 })
 
+// 扫描本地 Skills (data/skills 目录)
+skillsRouter.get('/local', (_req, res) => {
+  const dataDir = path.join(process.cwd(), 'data', 'skills')
+  
+  const officialSkills = scanSkillsDir(path.join(dataDir, 'official'))
+  const customSkills = scanSkillsDir(path.join(dataDir, 'custom'))
+  
+  console.log(`Scanning local skills: official=${officialSkills.length}, custom=${customSkills.length}`)
+  res.json({
+    official: officialSkills,
+    custom: customSkills
+  })
+})
+
 // 添加 Skill 到项目
 skillsRouter.post('/add', (req, res) => {
   const { skillPath, projectPath, agentType, useSymlink } = req.body as {

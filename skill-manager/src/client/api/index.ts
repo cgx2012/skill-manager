@@ -15,6 +15,10 @@ export const scanProjectSkills = (agentType: string, projectPath: string) =>
 export const scanGlobalSkills = (agentType: string) =>
   api.get('/skills/global', { params: { agentType } })
 
+// 扫描本地 Skills (data/skills 目录)
+export const scanLocalSkills = () =>
+  api.get('/skills/local')
+
 export const addSkill = (data: { skillPath: string; projectPath: string; agentType: string; useSymlink?: boolean }) =>
   api.post('/skills/add', data)
 
