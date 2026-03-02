@@ -20,7 +20,9 @@ const AGENT_SKILL_DIRS: Record<string, { project: string[]; global: string[] }> 
     project: ['.opencode/skill', '.opencode/skills'],
     global: [
       path.join(os.homedir(), '.config', 'opencode', 'skill'),
-      path.join(os.homedir(), '.config', 'opencode', 'skills')
+      path.join(os.homedir(), '.config', 'opencode', 'skills'),
+      path.join(os.homedir(), '.agents', 'skills'),
+      path.join(os.homedir(), '.agents', 'skill')
     ]
   }
 }
@@ -143,12 +145,27 @@ skillsRouter.get('/global', (req, res) => {
   res.json(allSkills)
 })
 
-// 扫描本地 Skills (data/skills 目录)
+// 扫描本地 Skills (使用配置的路径或默认路径)
 skillsRouter.get('/local', (_req, res) => {
-  const dataDir = path.join(process.cwd(), 'data', 'skills')
+  // 读取配置获取本地库路径
+  let localLibraryPath = ''
+  try {
+    const configPath = path.join(process.cwd(), 'data', 'config.json')
+    if (fs.existsSync(configPath)) {
+      const config = JSON.parse(fs.readFileSync(configPath, 'utf-8'))
+      localLibraryPath = config.localLibraryPath
+    }
+  } catch (e) {
+    console.error('Error reading config for local library path:', e)
+  }
   
-  const officialSkills = scanSkillsDir(path.join(dataDir, 'official'))
-  const customSkills = scanSkillsDir(path.join(dataDir, 'custom'))
+  // 如果没有配置路径，使用默认路径
+  const skillsBaseDir = localLibraryPath || path.join(process.cwd(), 'data', 'skills')
+  
+  console.log(`Scanning local skills from: ${skillsBaseDir}`)
+  
+  const officialSkills = scanSkillsDir(path.join(skillsBaseDir, 'official'))
+  const customSkills = scanSkillsDir(path.join(skillsBaseDir, 'custom'))
   
   console.log(`Scanning local skills: official=${officialSkills.length}, custom=${customSkills.length}`)
   res.json({

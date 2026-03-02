@@ -30,6 +30,7 @@ function ensureDataDir(): void {
 const defaultConfig = {
   agentType: 'claude-code',
   projectPath: '',
+  localLibraryPath: '',
   updatedAt: ''
 }
 
@@ -69,10 +70,9 @@ configRouter.get('/', (_req, res) => {
   }
 })
 
-// POST /api/config - 保存配置
 configRouter.post('/', (req, res) => {
   try {
-    const { agentType, projectPath } = req.body
+    const { agentType, projectPath, localLibraryPath } = req.body
     
     if (agentType && !['claude-code', 'codex', 'opencode'].includes(agentType)) {
       return res.status(400).json({ error: 'Invalid agentType' })
@@ -82,6 +82,7 @@ configRouter.post('/', (req, res) => {
     
     if (agentType !== undefined) config.agentType = agentType
     if (projectPath !== undefined) config.projectPath = projectPath
+    if (localLibraryPath !== undefined) config.localLibraryPath = localLibraryPath
     
     writeConfig(config)
     
