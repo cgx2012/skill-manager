@@ -46,8 +46,8 @@ export const searchSkillsFromSkillsSh = (q: string, limit = 20) =>
 
 export const getTrendingSkills = () => api.get('/market/trending')
 
-export const downloadSkill = (skillId: string, targetPath: string) =>
-  api.post('/market/download', { skillId, targetPath })
+export const downloadSkill = (repoUrl: string, skillName: string) =>
+  api.post('/market/download', { repoUrl, skillName })
 
 // Config APIs
 export const getConfig = () => api.get('/config')
