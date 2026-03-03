@@ -3,7 +3,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import * as https from 'https'
 import { execSync } from 'child_process'
-
+import * as os from 'os'
 export const marketRouter = Router()
 
 // 本地库路径
@@ -153,10 +153,7 @@ marketRouter.get('/search/skills-sh', async (req, res) => {
     })
   }
 })
-
-// 获取热门 Skills
-
-// 下载 Skill 到本地库
+// 下载 Skill 到本地库（智能提取子目录）
 marketRouter.post('/download', async (req, res) => {
   const { repoUrl, skillName } = req.body as { repoUrl?: string; skillName?: string }
   
@@ -174,15 +171,17 @@ marketRouter.post('/download', async (req, res) => {
     fs.mkdirSync(officialDir, { recursive: true })
   }
   
+  let tempDir: string | null = null
+  
   try {
-    const skillDir = path.join(officialDir, skillName)
+    const destSkillDir = path.join(officialDir, skillName)
     
     // 检查是否已存在
-    if (fs.existsSync(skillDir)) {
+    if (fs.existsSync(destSkillDir)) {
       return res.json({
         success: true,
         alreadyExists: true,
-        path: skillDir,
+        path: destSkillDir,
         name: skillName,
         message: '该 Skill 已存在于本地库'
       })
@@ -196,24 +195,132 @@ marketRouter.post('/download', async (req, res) => {
       cloneUrl = `${repoUrl}.git`
     }
     
-    // 执行 git clone
+    // 1. 创建临时目录
+    tempDir = path.join(os.tmpdir(), `skill-${Date.now()}`)
+    fs.mkdirSync(tempDir, { recursive: true })
+    console.log('Created temp dir:', tempDir)
+    
+    // 2. 克隆到临时目录
     console.log('Cloning from:', cloneUrl)
-    console.log('Cloning to:', skillDir)
-    execSync(`git clone "${cloneUrl}" "${skillDir}"`, {
-      stdio: 'inherit'
+    execSync(`git clone --depth 1 "${cloneUrl}" "${tempDir}"`, {
+      stdio: 'pipe'
     })
+    
+    // 3. 查找 SKILL.md
+    const findSkillMd = (dir: string): string | null => {
+      try {
+        const entries = fs.readdirSync(dir, { withFileTypes: true })
+        for (const entry of entries) {
+          const fullPath = path.join(dir, entry.name)
+          if (entry.isDirectory() && !entry.name.startsWith('.')) {
+            // 检查是否是 skill 目录
+            const skillMdPath = path.join(fullPath, 'SKILL.md')
+            if (fs.existsSync(skillMdPath)) {
+              return fullPath
+            }
+            // 递归查找
+            const found = findSkillMd(fullPath)
+            if (found) return found
+          }
+        }
+      } catch (e) {
+        console.error('Error finding SKILL.md:', e)
+      }
+      return null
+    }
+    
+    // 查找包含 skillName 的目录
+    const findSkillDirectory = (dir: string, targetName: string): string | null => {
+      try {
+        const entries = fs.readdirSync(dir, { withFileTypes: true })
+        for (const entry of entries) {
+          const fullPath = path.join(dir, entry.name)
+          if (entry.isDirectory() && !entry.name.startsWith('.')) {
+            // 检查是否是目标 skill 目录
+            if (entry.name === targetName) {
+              const skillMdPath = path.join(fullPath, 'SKILL.md')
+              if (fs.existsSync(skillMdPath)) {
+                return fullPath
+              }
+            }
+            // 递归查找
+            const found = findSkillDirectory(fullPath, targetName)
+            if (found) return found
+          }
+        }
+      } catch (e) {
+        console.error('Error finding skill directory:', e)
+      }
+      return null
+    }
+    
+    // 首先查找包含 SKILL.md 的 skill 目录
+    let sourceSkillDir: string | null = null
+    
+    // 尝试 1: 查找精确匹配的 skill 名称
+    sourceSkillDir = findSkillDirectory(tempDir, skillName)
+    
+    // 尝试 2: 如果没找到，查找任何包含 SKILL.md 的目录
+    if (!sourceSkillDir) {
+      sourceSkillDir = findSkillMd(tempDir)
+    }
+    
+    // 尝试 3: 如果还是没找到，检查根目录
+    if (!sourceSkillDir) {
+      const rootSkillMd = path.join(tempDir, 'SKILL.md')
+      if (fs.existsSync(rootSkillMd)) {
+        sourceSkillDir = tempDir
+      }
+    }
+    
+    if (!sourceSkillDir) {
+      throw new Error('未找到 SKILL.md 文件，该仓库可能不是有效的 skill 仓库')
+    }
+    
+    console.log('Found skill directory:', sourceSkillDir)
+    
+    // 4. 复制 skill 目录到官方目录
+    fs.cpSync(sourceSkillDir, destSkillDir, { recursive: true })
+    console.log('Copied skill to:', destSkillDir)
     
     res.json({
       success: true,
-      path: skillDir,
+      path: destSkillDir,
       name: skillName,
       cloneUrl
     })
   } catch (error) {
     console.error('Download error:', error)
+    
+    // 5. 清理：如果失败，确保刪除目标目录（如果创建了）
+    try {
+      const config = getConfig()
+      const localLibraryPath = config.localLibraryPath || getDefaultLocalLibraryPath()
+      const officialDir = path.join(localLibraryPath, 'official')
+      const destSkillDir = path.join(officialDir, skillName)
+      if (fs.existsSync(destSkillDir)) {
+        fs.rmSync(destSkillDir, { recursive: true, force: true })
+      }
+    } catch (e) {
+      console.error('Error cleaning up destination:', e)
+    }
+    
     res.status(500).json({ error: (error as Error).message })
+  } finally {
+    // 6. 清理临时目录
+    if (tempDir && fs.existsSync(tempDir)) {
+      try {
+        fs.rmSync(tempDir, { recursive: true, force: true })
+        console.log('Cleaned up temp dir:', tempDir)
+      } catch (e) {
+        console.error('Error cleaning up temp dir:', e)
+      }
+    }
   }
 })
+
+// 获取热门 Skills
+
 
 // 获取 Skill 详情
 marketRouter.get('/skill/:id', async (req, res) => {
