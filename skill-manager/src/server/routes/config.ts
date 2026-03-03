@@ -63,7 +63,12 @@ function writeConfig(config: typeof defaultConfig): void {
 configRouter.get('/', (_req, res) => {
   try {
     const config = readConfig()
-    res.json(config)
+    // 返回配置，并包含实际使用的路径
+    const effectivePath = config.localLibraryPath || path.join(process.cwd(), 'data', 'skills')
+    res.json({
+      ...config,
+      effectiveLocalLibraryPath: effectivePath
+    })
   } catch (error) {
     console.error('Error getting config:', error)
     res.status(500).json({ error: (error as Error).message })

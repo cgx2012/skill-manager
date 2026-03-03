@@ -83,6 +83,11 @@ export interface AppState {
   error: string | null
   setError: (error: string | null) => void
   
+  // 本地库路径配置
+  localLibraryPath: string
+  setLocalLibraryPath: (path: string) => void
+  effectiveLocalLibraryPath: string
+  setEffectiveLocalLibraryPath: (path: string) => void
   // Actions
   scanProjectSkills: () => Promise<void>
   scanGlobalSkills: () => Promise<void>

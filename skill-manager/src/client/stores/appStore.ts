@@ -49,6 +49,15 @@ export const useAppStore = create<AppState>((set, get) => ({
   error: null as string | null,
   setError: (error: string | null) => set({ error }),
   
+  // 本地库路径配置
+  localLibraryPath: '',
+  setLocalLibraryPath: (path: string) => {
+    set({ localLibraryPath: path })
+    get().saveConfig({ localLibraryPath: path })
+  },
+  effectiveLocalLibraryPath: '',
+  setEffectiveLocalLibraryPath: (path: string) => set({ effectiveLocalLibraryPath: path }),
+  
   // Actions - 扫描项目 Skills
   scanProjectSkills: async () => {
     const { selectedAgent, currentProjectPath, setProjectSkills, setGlobalSkills, setIsLoading, setError } = get()
@@ -287,9 +296,11 @@ export const useAppStore = create<AppState>((set, get) => ({
   loadConfig: async () => {
     try {
       const response = await api.getConfig()
-      const { agentType, projectPath } = response.data
+      const { agentType, projectPath, localLibraryPath, effectiveLocalLibraryPath } = response.data
       if (agentType) set({ selectedAgent: agentType })
       if (projectPath) set({ currentProjectPath: projectPath })
+      if (localLibraryPath !== undefined) set({ localLibraryPath: localLibraryPath })
+      if (effectiveLocalLibraryPath) set({ effectiveLocalLibraryPath: effectiveLocalLibraryPath })
     } catch (error) {
       console.error('Load config error:', error)
     }

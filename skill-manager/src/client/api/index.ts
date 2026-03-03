@@ -53,8 +53,12 @@ export const getSkillsByCategory = (category: string) =>
 // Config APIs
 export const getConfig = () => api.get('/config')
 
-export const saveConfig = (data: { agentType?: string; projectPath?: string }) =>
+export const saveConfig = (data: { agentType?: string; projectPath?: string; localLibraryPath?: string }) =>
   api.post('/config', data)
+
+// 迁移本地库路径
+export const migrateLocalLibrary = (newPath: string) =>
+  api.post('/config/migrate-local-library', { newPath })
 
 // Dialog APIs
 export const getFolderDialog = () => api.post('/dialog/folder')

@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react'
-import { Check, RefreshCw, FolderOpen, Upload } from 'lucide-react'
+import { Check, RefreshCw, FolderOpen, Upload, ExternalLink } from 'lucide-react'
 import { useAppStore } from '@/stores/appStore'
 import AddSkillDialog from '@/components/AddSkillDialog'
+import FolderPicker from '@/components/FolderPicker'
 import type { Skill } from '@/types'
+import * as api from '@/api'
 
 export default function LocalLibraryPage() {
   const {
@@ -13,20 +15,23 @@ export default function LocalLibraryPage() {
     currentProjectPath,
     addSkill,
     addSkillToGlobal,
-    setError
+    setError,
+    localLibraryPath,
+    setLocalLibraryPath,
+    scanLocalSkills,
+    effectiveLocalLibraryPath
   } = useAppStore()
 
   const [selectedSkills, setSelectedSkills] = useState<Set<string>>(new Set())
   const [activeTab, setActiveTab] = useState<'official' | 'custom'>('official')
   const [showDialog, setShowDialog] = useState(false)
   const [isAdding, setIsAdding] = useState(false)
-  const [localPathInput, setLocalPathInput] = useState('')
-  const [showPathInput, setShowPathInput] = useState(false)
   const [isMigrating, setIsMigrating] = useState(false)
 
-  // 加载本地 Skills
+  // 加载本地 Skills 和配置
   useEffect(() => {
-    const { scanLocalSkills: loadLocal } = useAppStore.getState()
+    const { scanLocalSkills: loadLocal, loadConfig } = useAppStore.getState()
+    loadConfig()
     loadLocal()
   }, [])
 
@@ -64,25 +69,21 @@ export default function LocalLibraryPage() {
   }
 
   // 处理路径迁移
-  const handleMigratePath = async () => {
-    if (!localPathInput) {
-      alert('请输入路径')
+  const handleMigratePath = async (newPath: string) => {
+    if (!newPath || newPath === localLibraryPath) {
       return
     }
-    const confirmed = confirm('确定要修改本地库路径吗？系统将迁移数据到新路径。')
+    
+    const confirmed = confirm('确定要修改本地库路径吗？系统将迁移数据到新路径，迁移完成后旧目录将被删除。')
     if (!confirmed) return
     
     setIsMigrating(true)
     try {
-      const { default: api } = await import('@/api')
-      const response = await api.migrateLocalLibrary(localPathInput)
+      const response = await api.migrateLocalLibrary(newPath)
       const data = response.data
       if (data.success) {
         alert(`迁移完成！共迁移 ${data.migratedCount} 个 Skills`)
-        setShowPathInput(false)
-        setLocalPathInput('')
-        const { scanLocalSkills: loadLocal } = useAppStore.getState()
-        await loadLocal()
+        await scanLocalSkills()
       } else {
         alert('迁移失败: ' + (data.error || '未知错误'))
       }
@@ -93,11 +94,20 @@ export default function LocalLibraryPage() {
     }
   }
 
-  // 在 Finder 中打开
+  // 在 Finder 中打开目录
   const openInFinder = async (skillPath: string) => {
     try {
-      const { default: api } = await import('@/api')
       await api.openInFinder(skillPath)
+    } catch (error) {
+      console.error('Error opening directory:', error)
+    }
+  }
+
+  // 打开本地库目录
+  const openLocalLibraryDir = async () => {
+    if (!effectiveLocalLibraryPath) return
+    try {
+      await api.openInFinder(effectiveLocalLibraryPath)
     } catch (error) {
       console.error('Error opening directory:', error)
     }
@@ -167,6 +177,9 @@ export default function LocalLibraryPage() {
     }
   }
 
+  // 显示路径 - 使用后端返回的实际路径
+  const displayPath = localLibraryPath || effectiveLocalLibraryPath || '加载中...'
+
   return (
     <div className="p-6">
       {/* 页面标题 */}
@@ -175,43 +188,32 @@ export default function LocalLibraryPage() {
         <p className="text-slate-400 mt-1">管理本地存储的 Skills，可批量添加到项目或全局</p>
       </div>
 
-      {/* 路径配置栏 */}
-      <div className="bg-background-card rounded-lg p-4 mb-4">
-        <div className="flex items-center gap-4">
-          <FolderOpen size={20} className="text-primary-light" />
-          <span className="text-white font-medium">本地库路径:</span>
-          {!showPathInput ? (
-            <button
-              onClick={() => setShowPathInput(true)}
-              className="text-primary-light hover:underline text-sm"
-            >
-              点击修改路径
-            </button>
-          ) : (
-            <>
-              <input
-                type="text"
-                value={localPathInput}
-                onChange={(e) => setLocalPathInput(e.target.value)}
-                placeholder="输入新路径"
-                className="flex-1 px-3 py-1.5 bg-background border border-border rounded-lg text-white text-sm placeholder-slate-500 focus:border-primary-light focus:outline-none"
-              />
-              <button
-                onClick={handleMigratePath}
-                disabled={isMigrating}
-                className="px-3 py-1.5 bg-primary-light text-white rounded-lg text-sm hover:bg-primary disabled:opacity-50"
-              >
-                {isMigrating ? '迁移中...' : '迁移'}
-              </button>
-              <button
-                onClick={() => { setShowPathInput(false); setLocalPathInput(''); }}
-                className="px-3 py-1.5 text-slate-400 hover:text-white text-sm"
-              >
-                取消
-              </button>
-            </>
-          )}
+      {/* 路径配置面板 */}
+      <div className="bg-background-card rounded-lg p-4 mb-6">
+        <div className="flex gap-4 items-end">
+          {/* 本地库路径 */}
+          <div className="flex-1">
+            <label className="text-sm text-slate-400 block mb-2">本地库目录</label>
+            <FolderPicker
+              value={localLibraryPath}
+              onChange={handleMigratePath}
+              placeholder="默认使用 <app>/data/skills"
+            />
+          </div>
+
+          {/* 打开目录按钮 */}
+          <button
+            onClick={openLocalLibraryDir}
+            disabled={isMigrating}
+            className="p-2 bg-background border border-border rounded-lg text-slate-400 hover:text-white hover:border-primary-light transition-colors disabled:opacity-50"
+            title="在 Finder 中打开本地库目录"
+          >
+            <ExternalLink size={18} />
+          </button>
         </div>
+        <p className="text-xs text-slate-500 mt-2">
+          当前路径: {displayPath}
+        </p>
       </div>
 
       {/* 操作栏 */}
