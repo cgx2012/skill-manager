@@ -20,6 +20,9 @@ export default function LocalLibraryPage() {
   const [activeTab, setActiveTab] = useState<'official' | 'custom'>('official')
   const [showDialog, setShowDialog] = useState(false)
   const [isAdding, setIsAdding] = useState(false)
+  const [localPathInput, setLocalPathInput] = useState('')
+  const [showPathInput, setShowPathInput] = useState(false)
+  const [isMigrating, setIsMigrating] = useState(false)
 
   // 加载本地 Skills
   useEffect(() => {
@@ -58,6 +61,36 @@ export default function LocalLibraryPage() {
   const refreshSkills = async () => {
     const { scanLocalSkills: loadLocal } = useAppStore.getState()
     await loadLocal()
+  }
+
+  // 处理路径迁移
+  const handleMigratePath = async () => {
+    if (!localPathInput) {
+      alert('请输入路径')
+      return
+    }
+    const confirmed = confirm('确定要修改本地库路径吗？系统将迁移数据到新路径。')
+    if (!confirmed) return
+    
+    setIsMigrating(true)
+    try {
+      const { default: api } = await import('@/api')
+      const response = await api.migrateLocalLibrary(localPathInput)
+      const data = response.data
+      if (data.success) {
+        alert(`迁移完成！共迁移 ${data.migratedCount} 个 Skills`)
+        setShowPathInput(false)
+        setLocalPathInput('')
+        const { scanLocalSkills: loadLocal } = useAppStore.getState()
+        await loadLocal()
+      } else {
+        alert('迁移失败: ' + (data.error || '未知错误'))
+      }
+    } catch (error) {
+      alert('迁移失败: ' + (error as Error).message)
+    } finally {
+      setIsMigrating(false)
+    }
   }
 
   // 在 Finder 中打开
@@ -140,6 +173,45 @@ export default function LocalLibraryPage() {
       <div className="mb-6">
         <h2 className="text-2xl font-bold text-white">本地 Skill 库</h2>
         <p className="text-slate-400 mt-1">管理本地存储的 Skills，可批量添加到项目或全局</p>
+      </div>
+
+      {/* 路径配置栏 */}
+      <div className="bg-background-card rounded-lg p-4 mb-4">
+        <div className="flex items-center gap-4">
+          <FolderOpen size={20} className="text-primary-light" />
+          <span className="text-white font-medium">本地库路径:</span>
+          {!showPathInput ? (
+            <button
+              onClick={() => setShowPathInput(true)}
+              className="text-primary-light hover:underline text-sm"
+            >
+              点击修改路径
+            </button>
+          ) : (
+            <>
+              <input
+                type="text"
+                value={localPathInput}
+                onChange={(e) => setLocalPathInput(e.target.value)}
+                placeholder="输入新路径"
+                className="flex-1 px-3 py-1.5 bg-background border border-border rounded-lg text-white text-sm placeholder-slate-500 focus:border-primary-light focus:outline-none"
+              />
+              <button
+                onClick={handleMigratePath}
+                disabled={isMigrating}
+                className="px-3 py-1.5 bg-primary-light text-white rounded-lg text-sm hover:bg-primary disabled:opacity-50"
+              >
+                {isMigrating ? '迁移中...' : '迁移'}
+              </button>
+              <button
+                onClick={() => { setShowPathInput(false); setLocalPathInput(''); }}
+                className="px-3 py-1.5 text-slate-400 hover:text-white text-sm"
+              >
+                取消
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       {/* 操作栏 */}
