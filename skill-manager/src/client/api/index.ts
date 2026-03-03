@@ -40,15 +40,14 @@ export const getSkillManifest = (path: string) =>
 export const searchSkills = (q: string, page = 1, limit = 20) =>
   api.get('/market/search', { params: { q, page, limit } })
 
+// 从 skills.sh 搜索 Skills
+export const searchSkillsFromSkillsSh = (q: string, limit = 20) =>
+  api.get('/market/search/skills-sh', { params: { q, limit } })
+
 export const getTrendingSkills = () => api.get('/market/trending')
 
 export const downloadSkill = (skillId: string, targetPath: string) =>
   api.post('/market/download', { skillId, targetPath })
-
-export const getSkillDetails = (id: string) => api.get(`/market/skill/${id}`)
-
-export const getSkillsByCategory = (category: string) =>
-  api.get(`/market/category/${category}`)
 
 // Config APIs
 export const getConfig = () => api.get('/config')

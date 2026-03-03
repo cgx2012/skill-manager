@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { Search, Download, Star, TrendingUp, Filter, ExternalLink, Trash2, Plus, Link as LinkIcon } from 'lucide-react'
 import { useAppStore } from '@/stores/appStore'
 import type { MarketSkill } from '@/types'
@@ -8,7 +8,7 @@ import * as api from '@/api'
 const OFFICIAL_MARKETS = [
   {
     name: 'Skills.sh',
-    description: 'Vercel 官方 Skills 市场 (6K+ skills)',
+    description: 'Vercel 官方 Skills 市场 (83K+ skills)',
     url: 'https://skills.sh/',
     icon: '⚡'
   },
@@ -46,6 +46,12 @@ export default function MarketPage() {
   const [savedLinks, setSavedLinks] = useState<Array<{ id: string; name: string; url: string }>>([])
   const [linkInput, setLinkInput] = useState('')
   const [linkNameInput, setLinkNameInput] = useState('')
+  
+  // 新增：混合搜索相关状态
+  const [allSkills, setAllSkills] = useState<MarketSkill[]>([])
+  const [hasMore, setHasMore] = useState(true)
+  const [page, setPage] = useState(1)
+  const [sourceFilter, setSourceFilter] = useState<'all' | 'GitHub' | 'skills.sh'>('all')
 
   // 加载保存的链接
   useEffect(() => {
@@ -104,16 +110,86 @@ export default function MarketPage() {
     window.open(url, '_blank')
   }
 
-  // 过滤和排序 Skills
-  const filteredSkills = [...marketSkills].sort((a, b) => {
-    switch (sortBy) {
-      case 'stars':
-        return b.stars - a.stars
-      case 'downloads':
-        return b.downloads - a.downloads
-      default:
-        return b.stars - a.stars
+  // 搜索 Skills - 修改为并行搜索两个来源
+  const handleSearch = useCallback(async () => {
+    if (!searchKeyword.trim()) {
+      setAllSkills([])
+      setPage(1)
+      return
     }
+
+    setIsLoading(true)
+    setPage(1)
+    
+    try {
+      // 并行搜索 GitHub 和 skills.sh
+      const [githubRes, skillsShRes] = await Promise.all([
+        api.searchSkills(searchKeyword, 1),
+        api.searchSkillsFromSkillsSh(searchKeyword, 20)
+      ])
+      
+      // 合并结果，添加来源标记
+      const githubSkills = (githubRes.data.items || []).map((s: any) => ({
+        ...s,
+        source: 'GitHub'
+      }))
+      
+      const skillsShSkills = (skillsShRes.data.items || []).map((s: any) => ({
+        ...s,
+        source: 'skills.sh'
+      }))
+      
+      const merged = [...githubSkills, ...skillsShSkills]
+      
+      // 按安装量/stars 排序
+      merged.sort((a: any, b: any) => (b.downloads || b.stars || 0) - (a.downloads || a.stars || 0))
+      
+      setAllSkills(merged)
+      setHasMore(githubRes.data.items?.length >= 20) // GitHub 有分页
+    } catch (error) {
+      console.error('Search error:', error)
+    } finally {
+      setIsLoading(false)
+    }
+  }, [searchKeyword, setIsLoading])
+
+  // 监听搜索关键词变化自动搜索
+  useEffect(() => {
+    const debounce = setTimeout(() => {
+      if (searchKeyword.trim()) {
+        handleSearch()
+      } else {
+        setAllSkills([])
+      }
+    }, 300)
+    
+    return () => clearTimeout(debounce)
+  }, [searchKeyword, handleSearch])
+
+  // 加载更多（仅 GitHub 支持分页）
+  const loadMore = async () => {
+    if (!hasMore || !searchKeyword) return
+    
+    const nextPage = page + 1
+    try {
+      const response = await api.searchSkills(searchKeyword, nextPage)
+      const moreSkills = (response.data.items || []).map((s: any) => ({
+        ...s,
+        source: 'GitHub'
+      }))
+      
+      setAllSkills(prev => [...prev, ...moreSkills])
+      setPage(nextPage)
+      setHasMore(moreSkills.length >= 20)
+    } catch (error) {
+      console.error('Load more error:', error)
+    }
+  }
+
+  // 应用来源过滤
+  const filteredSkills = allSkills.filter(skill => {
+    if (sourceFilter === 'all') return true
+    return skill.source === sourceFilter
   })
 
   // 下载 Skill
@@ -149,7 +225,7 @@ export default function MarketPage() {
         </div>
       </div>
 
-      {/* 自定义链接收藏 */}
+      {/* 添加自定义链接 */}
       <div className="mb-6">
         <h3 className="text-lg font-semibold text-white mb-3">我的 Skill 市场收藏</h3>
         
@@ -228,32 +304,71 @@ export default function MarketPage() {
 
       {/* 搜索和筛选 */}
       <div className="bg-background-card rounded-lg p-4 mb-6">
-        <div className="flex gap-4">
+        <div className="flex flex-col gap-4">
           {/* 搜索框 */}
-          <div className="flex-1 relative">
-            <Search size={20} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={searchKeyword}
-              onChange={(e) => setSearchKeyword(e.target.value)}
-              placeholder="搜索 Skills..."
-              className="w-full pl-10 pr-4 py-2 bg-background border border-border rounded-lg text-white placeholder-slate-500 focus:border-primary-light focus:outline-none"
-            />
+          <div className="flex gap-4">
+            <div className="flex-1 relative">
+              <Search size={20} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={searchKeyword}
+                onChange={(e) => setSearchKeyword(e.target.value)}
+                placeholder="搜索 Skills...（支持 GitHub 和 skills.sh）"
+                className="w-full pl-10 pr-4 py-2 bg-background border border-border rounded-lg text-white placeholder-slate-500 focus:border-primary-light focus:outline-none"
+              />
+            </div>
+
+            {/* 排序 */}
+            <div className="flex items-center gap-2">
+              <Filter size={20} className="text-slate-400" />
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+                className="px-4 py-2 bg-background border border-border rounded-lg text-white focus:border-primary-light focus:outline-none"
+              >
+                <option value="trending">🔥 热门</option>
+                <option value="stars">⭐ Stars</option>
+                <option value="downloads">📥 下载量</option>
+              </select>
+            </div>
           </div>
 
-          {/* 排序 */}
-          <div className="flex items-center gap-2">
-            <Filter size={20} className="text-slate-400" />
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-              className="px-4 py-2 bg-background border border-border rounded-lg text-white focus:border-primary-light focus:outline-none"
-            >
-              <option value="trending">🔥 热门</option>
-              <option value="stars">⭐ Stars</option>
-              <option value="downloads">📥 下载量</option>
-            </select>
-          </div>
+          {/* 来源过滤 */}
+          {allSkills.length > 0 && (
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-slate-400">来源:</span>
+              <button
+                onClick={() => setSourceFilter('all')}
+                className={`px-3 py-1 text-xs rounded-full transition-colors ${
+                  sourceFilter === 'all'
+                    ? 'bg-primary-light text-white'
+                    : 'bg-background text-slate-400 hover:text-white'
+                }`}
+              >
+                全部 ({allSkills.length})
+              </button>
+              <button
+                onClick={() => setSourceFilter('GitHub')}
+                className={`px-3 py-1 text-xs rounded-full transition-colors ${
+                  sourceFilter === 'GitHub'
+                    ? 'bg-primary-light text-white'
+                    : 'bg-background text-slate-400 hover:text-white'
+                }`}
+              >
+                GitHub ({allSkills.filter(s => s.source === 'GitHub').length})
+              </button>
+              <button
+                onClick={() => setSourceFilter('skills.sh')}
+                className={`px-3 py-1 text-xs rounded-full transition-colors ${
+                  sourceFilter === 'skills.sh'
+                    ? 'bg-purple-500/20 text-purple-400'
+                    : 'bg-background text-slate-400 hover:text-white'
+                }`}
+              >
+                skills.sh ({allSkills.filter(s => s.source === 'skills.sh').length})
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -263,68 +378,100 @@ export default function MarketPage() {
           <div className="p-8 text-center text-slate-400">
             加载中...
           </div>
-        ) : filteredSkills.length === 0 ? (
+        ) : filteredSkills.length === 0 && searchKeyword ? (
           <div className="p-8 text-center text-slate-400">
             未找到匹配的 Skills
           </div>
+        ) : filteredSkills.length === 0 ? (
+          <div className="p-8 text-center text-slate-400">
+            输入关键词开始搜索 Skills
+          </div>
         ) : (
-          filteredSkills.map((skill, index) => (
-            <div
-              key={skill.id}
-              className="bg-background-card rounded-lg p-4 hover:border-primary-light border border-transparent transition-colors"
-            >
-              <div className="flex items-start justify-between">
-                <div className="flex-1">
-                  {/* 标题行 */}
-                  <div className="flex items-center gap-3">
-                    <span className="text-lg font-semibold text-white">{skill.name}</span>
-                    {index < 3 && (
-                      <span className="px-2 py-0.5 bg-yellow-500/20 text-yellow-400 text-xs rounded-full">
-                        TOP {index + 1}
-                      </span>
-                    )}
+          <>
+            {filteredSkills.map((skill, index) => (
+              <div
+                key={skill.id}
+                className="bg-background-card rounded-lg p-4 hover:border-primary-light border border-transparent transition-colors"
+              >
+                <div className="flex items-start justify-between">
+                  <div className="flex-1">
+                    {/* 标题行 */}
+                    <div className="flex items-center gap-3">
+                      <span className="text-lg font-semibold text-white">{skill.name}</span>
+                      {/* 来源标签 */}
+                      {skill.source && (
+                        <span className={`px-2 py-0.5 text-xs rounded-full ${
+                          skill.source === 'GitHub'
+                            ? 'bg-slate-500/20 text-slate-400'
+                            : 'bg-purple-500/20 text-purple-400'
+                        }`}>
+                          {skill.source}
+                        </span>
+                      )}
+                      {index < 3 && !searchKeyword && (
+                        <span className="px-2 py-0.5 bg-yellow-500/20 text-yellow-400 text-xs rounded-full">
+                          TOP {index + 1}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* 描述 */}
+                    <p className="text-sm text-slate-400 mt-2">{skill.description}</p>
+
+                    {/* 标签 */}
+                    <div className="flex gap-2 mt-3">
+                      {skill.tags?.map(tag => (
+                        <span
+                          key={tag}
+                          className="px-2 py-1 bg-primary/20 text-primary-light text-xs rounded-full"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+
+                    {/* 元信息 */}
+                    <div className="flex items-center gap-4 mt-3 text-xs text-slate-500">
+                      <span>作者：{skill.author}</span>
+                      {skill.stars ? (
+                        <span className="flex items-center gap-1">
+                          <Star size={12} className="text-yellow-400" />
+                          {skill.stars.toLocaleString()}
+                        </span>
+                      ) : null}
+                      {skill.downloads ? (
+                        <span className="flex items-center gap-1">
+                          <TrendingUp size={12} className="text-green-400" />
+                          {skill.downloads.toLocaleString()}
+                        </span>
+                      ) : null}
+                    </div>
                   </div>
 
-                  {/* 描述 */}
-                  <p className="text-sm text-slate-400 mt-2">{skill.description}</p>
-
-                  {/* 标签 */}
-                  <div className="flex gap-2 mt-3">
-                    {skill.tags.map(tag => (
-                      <span
-                        key={tag}
-                        className="px-2 py-1 bg-primary/20 text-primary-light text-xs rounded-full"
-                      >
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
-
-                  {/* 元信息 */}
-                  <div className="flex items-center gap-4 mt-3 text-xs text-slate-500">
-                    <span>作者：{skill.author}</span>
-                    <span className="flex items-center gap-1">
-                      <Star size={12} className="text-yellow-400" />
-                      {skill.stars.toLocaleString()}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <TrendingUp size={12} className="text-green-400" />
-                      {skill.downloads.toLocaleString()}
-                    </span>
-                  </div>
+                  {/* 下载按钮 */}
+                  <button
+                    onClick={() => downloadSkill(skill)}
+                    className="flex items-center gap-2 px-4 py-2 bg-primary-light text-white rounded-lg hover:bg-primary transition-colors"
+                  >
+                    <Download size={16} />
+                    下载
+                  </button>
                 </div>
+              </div>
+            ))}
 
-                {/* 下载按钮 */}
+            {/* 加载更多 */}
+            {hasMore && filteredSkills.length > 0 && (
+              <div className="text-center py-4">
                 <button
-                  onClick={() => downloadSkill(skill)}
-                  className="flex items-center gap-2 px-4 py-2 bg-primary-light text-white rounded-lg hover:bg-primary transition-colors"
+                  onClick={loadMore}
+                  className="px-6 py-2 bg-background border border-border rounded-lg text-slate-400 hover:text-white hover:border-primary-light transition-colors"
                 >
-                  <Download size={16} />
-                  下载
+                  加载更多
                 </button>
               </div>
-            </div>
-          ))
+            )}
+          </>
         )}
       </div>
     </div>

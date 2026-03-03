@@ -99,6 +99,45 @@ marketRouter.get('/trending', async (_req, res) => {
   }
 })
 
+// 搜索 Skills (从 skills.sh 搜索)
+marketRouter.get('/search/skills-sh', async (req, res) => {
+  const { q = '', limit = 20 } = req.query
+  try {
+    // 调用 skills.sh API
+    const url = `https://skills.sh/api/search?q=${encodeURIComponent(q as string)}&limit=${limit}`
+    const response = await fetch(url)
+    const data = await response.json() as { skills?: any[] }
+    
+    
+    const items = (data.skills || []).map((skill: any) => ({
+      id: skill.id,
+      name: skill.name,
+      description: '',
+      author: skill.source || '',
+      stars: 0,
+      downloads: skill.installs || 0,
+      tags: ['skills.sh'],
+      repoUrl: `https://github.com/${skill.source}`,
+      source: 'skills.sh'
+    }))
+    
+    res.json({
+      items,
+      total: items.length,
+      source: 'skills.sh'
+    })
+  } catch (error) {
+    console.error('Skills.sh search error:', error)
+    res.json({
+      items: [],
+      total: 0,
+      source: 'skills.sh'
+    })
+  }
+})
+
+// 获取热门 Skills
+
 // 下载 Skill 到本地库
 marketRouter.post('/download', async (req, res) => {
   const { skillId, targetPath } = req.body as { skillId?: string; targetPath?: string }
