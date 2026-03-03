@@ -138,6 +138,15 @@ configRouter.post('/migrate-local-library', (req, res) => {
     
     console.log(`Migrating local library from ${oldPath} to ${targetPath}`)
     
+    // 检查新旧路径是否相同
+    if (path.resolve(oldPath) === path.resolve(targetPath)) {
+      return res.json({ 
+        success: false, 
+        message: '新路径与当前路径相同，无需迁移',
+        alreadyExists: true
+      })
+    }
+    
     // 检查旧路径是否存在
     if (!fs.existsSync(oldPath)) {
       config.localLibraryPath = targetPath
