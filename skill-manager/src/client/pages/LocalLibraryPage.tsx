@@ -25,8 +25,8 @@ export default function LocalLibraryPage() {
   const [selectedSkills, setSelectedSkills] = useState<Set<string>>(new Set())
   const [activeTab, setActiveTab] = useState<'official' | 'custom'>('official')
   const [showDialog, setShowDialog] = useState(false)
-  const [isAdding, setIsAdding] = useState(false)
   const [isMigrating, setIsMigrating] = useState(false)
+  const [tempPath, setTempPath] = useState('')
 
   // 加载本地 Skills 和配置
   useEffect(() => {
@@ -34,6 +34,11 @@ export default function LocalLibraryPage() {
     loadConfig()
     loadLocal()
   }, [])
+  
+  // 同步 tempPath 和 localLibraryPath
+  useEffect(() => {
+    setTempPath(localLibraryPath)
+  }, [localLibraryPath])
 
   const currentSkills = activeTab === 'official' ? localOfficialSkills : localCustomSkills
 
@@ -68,9 +73,20 @@ export default function LocalLibraryPage() {
     await loadLocal()
   }
 
-  // 处理路径迁移
-  const handleMigratePath = async (newPath: string) => {
-    if (!newPath || newPath === localLibraryPath) {
+  // 处理路径选择（只更新输入框，不立即迁移）
+  const handlePathSelect = (newPath: string) => {
+    setTempPath(newPath)
+  }
+
+  // 确认迁移
+  const handleConfirmMigration = async () => {
+    if (!tempPath) {
+      alert('请输入或选择一个路径')
+      return
+    }
+    
+    if (tempPath === localLibraryPath) {
+      alert('路径没有变化')
       return
     }
     
@@ -79,16 +95,17 @@ export default function LocalLibraryPage() {
     
     setIsMigrating(true)
     try {
-      const response = await api.migrateLocalLibrary(newPath)
+      const response = await api.migrateLocalLibrary(tempPath)
       const data = response.data
       if (data.success) {
         alert(`迁移完成！共迁移 ${data.migratedCount} 个 Skills`)
+        await setLocalLibraryPath(tempPath)
         await scanLocalSkills()
       } else {
-        alert('迁移失败: ' + (data.error || '未知错误'))
+        alert('迁移失败：' + (data.error || '未知错误'))
       }
     } catch (error) {
-      alert('迁移失败: ' + (error as Error).message)
+      alert('迁移失败：' + (error as Error).message)
     } finally {
       setIsMigrating(false)
     }
@@ -191,15 +208,24 @@ export default function LocalLibraryPage() {
       {/* 路径配置面板 */}
       <div className="bg-background-card rounded-lg p-4 mb-6">
         <div className="flex gap-4 items-end">
-          {/* 本地库路径 */}
+          {/* 本地库路径输入框 */}
           <div className="flex-1">
             <label className="text-sm text-slate-400 block mb-2">本地库目录</label>
             <FolderPicker
-              value={localLibraryPath}
-              onChange={handleMigratePath}
-              placeholder="默认使用 <app>/data/skills"
+              value={tempPath}
+              onChange={handlePathSelect}
+              placeholder="输入或选择本地库路径"
             />
           </div>
+
+          {/* 确认迁移按钮 */}
+          <button
+            onClick={handleConfirmMigration}
+            disabled={isMigrating || !tempPath || tempPath === localLibraryPath}
+            className="px-4 py-2 bg-primary-light text-white rounded-lg hover:bg-primary transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {isMigrating ? '迁移中...' : '确认迁移'}
+          </button>
 
           {/* 打开目录按钮 */}
           <button
@@ -212,7 +238,10 @@ export default function LocalLibraryPage() {
           </button>
         </div>
         <p className="text-xs text-slate-500 mt-2">
-          当前路径: {displayPath}
+          当前路径：{displayPath}
+        </p>
+        <p className="text-xs text-slate-600 mt-1">
+          提示：输入路径后点击"确认迁移"按钮执行迁移，如果目录不存在会自动创建
         </p>
       </div>
 
