@@ -97,3 +97,109 @@ configRouter.post('/', (req, res) => {
     res.status(500).json({ error: (error as Error).message })
   }
 })
+
+// 辅助函数：复制目录
+function copyDir(src: string, dest: string): void {
+  if (!fs.existsSync(src)) return
+  
+  fs.mkdirSync(dest, { recursive: true })
+  
+  const entries = fs.readdirSync(src, { withFileTypes: true })
+  for (const entry of entries) {
+    const srcPath = path.join(src, entry.name)
+    const destPath = path.join(dest, entry.name)
+    
+    if (entry.isDirectory()) {
+      copyDir(srcPath, destPath)
+    } else {
+      fs.copyFileSync(srcPath, destPath)
+    }
+  }
+}
+
+// 获取默认本地库路径
+function getDefaultLocalLibraryPath(): string {
+  return path.join(process.cwd(), 'data', 'skills')
+}
+
+// 迁移本地库路径
+configRouter.post('/migrate-local-library', (req, res) => {
+  try {
+    const { newPath } = req.body
+    
+    if (!newPath) {
+      return res.status(400).json({ success: false, error: '缺少新路径参数' })
+    }
+    
+    // 读取当前配置
+    const config = readConfig()
+    const oldPath = config.localLibraryPath || getDefaultLocalLibraryPath()
+    const targetPath = newPath
+    
+    console.log(`Migrating local library from ${oldPath} to ${targetPath}`)
+    
+    // 检查旧路径是否存在
+    if (!fs.existsSync(oldPath)) {
+      config.localLibraryPath = targetPath
+      writeConfig(config)
+      return res.json({ 
+        success: true, 
+        message: '路径已更新（旧目录不存在，无需迁移）', 
+        migratedCount: 0 
+      })
+    }
+    
+    // 检查新路径是否可写
+    try {
+      fs.mkdirSync(targetPath, { recursive: true })
+      const testFile = path.join(targetPath, '.write-test')
+      fs.writeFileSync(testFile, 'test')
+      fs.unlinkSync(testFile)
+    } catch (permError) {
+      return res.status(403).json({ success: false, error: '无写入权限' })
+    }
+    
+    let migratedCount = 0
+    
+    // 复制 official 目录
+    const oldOfficial = path.join(oldPath, 'official')
+    const newOfficial = path.join(targetPath, 'official')
+    if (fs.existsSync(oldOfficial)) {
+      copyDir(oldOfficial, newOfficial)
+      const officialCount = fs.readdirSync(oldOfficial, { withFileTypes: true }).filter(e => e.isDirectory()).length
+      migratedCount += officialCount
+      console.log(`Migrated ${officialCount} official skills`)
+    }
+    
+    // 复制 custom 目录
+    const oldCustom = path.join(oldPath, 'custom')
+    const newCustom = path.join(targetPath, 'custom')
+    if (fs.existsSync(oldCustom)) {
+      copyDir(oldCustom, newCustom)
+      const customCount = fs.readdirSync(oldCustom, { withFileTypes: true }).filter(e => e.isDirectory()).length
+      migratedCount += customCount
+      console.log(`Migrated ${customCount} custom skills`)
+    }
+    
+    // 删除旧目录
+    try {
+      fs.rmSync(oldPath, { recursive: true, force: true })
+      console.log(`Removed old path: ${oldPath}`)
+    } catch (deleteError) {
+      console.error('Failed to delete old path:', deleteError)
+    }
+    
+    // 更新配置
+    config.localLibraryPath = targetPath
+    writeConfig(config)
+    
+    res.json({ 
+      success: true, 
+      message: migratedCount > 0 ? '迁移成功' : '路径已更新，无需迁移数据', 
+      migratedCount 
+    })
+  } catch (error) {
+    console.error('Migration error:', error)
+    res.status(500).json({ success: false, error: (error as Error).message })
+  }
+})
