@@ -31,6 +31,7 @@ const defaultConfig = {
   agentType: 'claude-code',
   projectPath: '',
   localLibraryPath: '',
+  savedMarketLinks: [] as Array<{ id: string; name: string; url: string; createdAt: string }>,
   updatedAt: ''
 }
 
@@ -94,6 +95,51 @@ configRouter.post('/', (req, res) => {
     res.json({ success: true, config })
   } catch (error) {
     console.error('Error saving config:', error)
+    res.status(500).json({ error: (error as Error).message })
+  }
+})
+
+// POST /api/market-links - 保存市场链接
+
+// POST /api/market-links - 保存市场链接
+configRouter.post('/market-links', (req, res) => {
+  try {
+    const { name, url } = req.body
+    
+    if (!name || !url) {
+      return res.status(400).json({ error: '缺少 name 或 url 参数' })
+    }
+    
+    const config = readConfig()
+    const newLink = {
+      id: Date.now().toString(),
+      name,
+      url,
+      createdAt: new Date().toISOString()
+    }
+    
+    config.savedMarketLinks = [...(config.savedMarketLinks || []), newLink]
+    writeConfig(config)
+    
+    res.json({ success: true, link: newLink })
+  } catch (error) {
+    console.error('Error saving market link:', error)
+    res.status(500).json({ error: (error as Error).message })
+  }
+})
+
+// DELETE /api/market-links/:id - 删除市场链接
+configRouter.delete('/market-links/:id', (req, res) => {
+  try {
+    const { id } = req.params
+    const config = readConfig()
+    
+    config.savedMarketLinks = (config.savedMarketLinks || []).filter(link => link.id !== id)
+    writeConfig(config)
+    
+    res.json({ success: true })
+  } catch (error) {
+    console.error('Error deleting market link:', error)
     res.status(500).json({ error: (error as Error).message })
   }
 })

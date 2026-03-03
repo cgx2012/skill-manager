@@ -1,7 +1,36 @@
 import { useState, useEffect } from 'react'
-import { Search, Download, Star, TrendingUp, Filter } from 'lucide-react'
+import { Search, Download, Star, TrendingUp, Filter, ExternalLink, Trash2, Plus, Link as LinkIcon } from 'lucide-react'
 import { useAppStore } from '@/stores/appStore'
 import type { MarketSkill } from '@/types'
+import * as api from '@/api'
+
+// 官方市场入口配置
+const OFFICIAL_MARKETS = [
+  {
+    name: 'Skills.sh',
+    description: 'Vercel 官方 Skills 市场 (6K+ skills)',
+    url: 'https://skills.sh/',
+    icon: '⚡'
+  },
+  {
+    name: 'Skills.lc',
+    description: '社区 Skills 目录 (160K+ skills)',
+    url: 'https://skills.lc/skills',
+    icon: '📦'
+  },
+  {
+    name: 'GitHub Topics',
+    description: 'GitHub 上的 Skills 主题',
+    url: 'https://github.com/topics/skill',
+    icon: '🐙'
+  },
+  {
+    name: 'Killer Skills',
+    description: 'AI Agent Skills 市场',
+    url: 'https://killer-skills.com/',
+    icon: '🔥'
+  }
+]
 
 export default function MarketPage() {
   const {
@@ -14,97 +43,78 @@ export default function MarketPage() {
   } = useAppStore()
 
   const [sortBy, setSortBy] = useState<'trending' | 'stars' | 'downloads'>('trending')
+  const [savedLinks, setSavedLinks] = useState<Array<{ id: string; name: string; url: string }>>([])
+  const [linkInput, setLinkInput] = useState('')
+  const [linkNameInput, setLinkNameInput] = useState('')
 
-  // 模拟加载市场 Skills
+  // 加载保存的链接
   useEffect(() => {
-    setIsLoading(true)
-    
-    setTimeout(() => {
-      const mockSkills: MarketSkill[] = [
-        {
-          id: '1',
-          name: 'frontend-design',
-          description: '生产级前端界面设计技能，包含组件设计、CSS 规范、响应式布局等',
-          author: 'anthropics/skills',
-          stars: 75700,
-          downloads: 120000,
-          tags: ['frontend', 'design', 'ui'],
-          repoUrl: 'https://github.com/anthropics/skills',
-        },
-        {
-          id: '2',
-          name: 'code-review',
-          description: '专业代码审查技能，涵盖正确性、可维护性、安全性检查',
-          author: 'google-gemini/gemini-cli',
-          stars: 92600,
-          downloads: 250000,
-          tags: ['code-review', 'best-practices'],
-          repoUrl: 'https://github.com/google-gemini/gemini-cli',
-        },
-        {
-          id: '3',
-          name: 'searxng-local',
-          description: '通过自托管 SearXNG 实例搜索网页，保护隐私的多引擎搜索',
-          author: 'openclaw/skills',
-          stars: 1500,
-          downloads: 5000,
-          tags: ['search', 'privacy', 'web'],
-          repoUrl: 'https://github.com/openclaw/skills',
-        },
-        {
-          id: '4',
-          name: 'brainstorming',
-          description: '高效头脑风暴技能，帮助在功能开发前理清需求和探索方案',
-          author: 'everyinc/compound-engineering-plugin',
-          stars: 9600,
-          downloads: 15000,
-          tags: ['productivity', 'planning'],
-          repoUrl: 'https://github.com/everyinc/compound-engineering-plugin',
-        },
-        {
-          id: '5',
-          name: 'wacli',
-          description: 'WA.dev CLI 工具封装，管理 WhatsApp Business API',
-          author: 'openclaw',
-          stars: 180193,
-          downloads: 500000,
-          tags: ['whatsapp', 'api', 'cli'],
-          repoUrl: 'https://github.com/openclaw',
-        },
-        {
-          id: '6',
-          name: 'trello',
-          description: 'Trello API 集成技能，自动化项目管理任务',
-          author: 'openclaw',
-          stars: 177098,
-          downloads: 450000,
-          tags: ['trello', 'api', 'productivity'],
-          repoUrl: 'https://github.com/openclaw',
-        },
-      ]
-
-      setMarketSkills(mockSkills)
-      setIsLoading(false)
-    }, 500)
+    loadSavedLinks()
   }, [])
 
-  // 过滤和排序
-  const filteredSkills = marketSkills
-    .filter(skill => 
-      skill.name.toLowerCase().includes(searchKeyword.toLowerCase()) ||
-      skill.description.toLowerCase().includes(searchKeyword.toLowerCase()) ||
-      skill.tags.some(tag => tag.toLowerCase().includes(searchKeyword.toLowerCase()))
-    )
-    .sort((a, b) => {
-      switch (sortBy) {
-        case 'stars':
-          return b.stars - a.stars
-        case 'downloads':
-          return b.downloads - a.downloads
-        default:
-          return b.stars - a.stars // trending 默认按 stars
+  // 加载保存的链接
+  const loadSavedLinks = async () => {
+    try {
+      const response = await api.getConfig()
+      setSavedLinks(response.data.savedMarketLinks || [])
+    } catch (error) {
+      console.error('Load saved links error:', error)
+    }
+  }
+
+  // 添加自定义链接
+  const handleAddLink = async () => {
+    if (!linkNameInput || !linkInput) {
+      alert('请输入链接名称和 URL')
+      return
+    }
+
+    try {
+      const response = await api.saveMarketLink({ name: linkNameInput, url: linkInput })
+      if (response.data.success) {
+        setSavedLinks([...savedLinks, response.data.link])
+        setLinkInput('')
+        setLinkNameInput('')
+        alert('链接添加成功！')
       }
-    })
+    } catch (error) {
+      alert('添加失败：' + (error as Error).message)
+    }
+  }
+
+  // 删除链接
+  const handleDeleteLink = async (id: string) => {
+    try {
+      const response = await api.deleteMarketLink(id)
+      if (response.data.success) {
+        setSavedLinks(savedLinks.filter(link => link.id !== id))
+      }
+    } catch (error) {
+      alert('删除失败：' + (error as Error).message)
+    }
+  }
+
+  // 打开链接
+  const openLink = (url: string) => {
+    window.open(url, '_blank')
+  }
+
+  // 官方市场跳转
+  const openOfficialMarket = (url: string) => {
+    window.open(url, '_blank')
+  }
+
+  // 过滤和排序 Skills
+  const filteredSkills = [...marketSkills].sort((a, b) => {
+    switch (sortBy) {
+      case 'stars':
+        return b.stars - a.stars
+      case 'downloads':
+        return b.downloads - a.downloads
+      default:
+        return b.stars - a.stars
+    }
+  })
 
   // 下载 Skill
   const downloadSkill = (skill: MarketSkill) => {
@@ -118,6 +128,102 @@ export default function MarketPage() {
       <div className="mb-6">
         <h2 className="text-2xl font-bold text-white">Skill 市场</h2>
         <p className="text-slate-400 mt-1">浏览和发现官方渠道的 Skills</p>
+      </div>
+
+      {/* 官方市场入口 */}
+      <div className="mb-6">
+        <h3 className="text-lg font-semibold text-white mb-3">官方市场入口</h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          {OFFICIAL_MARKETS.map((market) => (
+            <button
+              key={market.name}
+              onClick={() => openOfficialMarket(market.url)}
+              className="flex flex-col items-center p-4 bg-background-card rounded-lg border border-border hover:border-primary-light transition-colors text-center group"
+            >
+              <span className="text-3xl mb-2">{market.icon}</span>
+              <h4 className="font-medium text-white group-hover:text-primary-light">{market.name}</h4>
+              <p className="text-xs text-slate-400 mt-1">{market.description}</p>
+              <ExternalLink size={14} className="mt-2 text-slate-500 group-hover:text-primary-light" />
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* 自定义链接收藏 */}
+      <div className="mb-6">
+        <h3 className="text-lg font-semibold text-white mb-3">我的 Skill 市场收藏</h3>
+        
+        {/* 添加链接输入框 */}
+        <div className="bg-background-card rounded-lg p-4 mb-4">
+          <div className="flex gap-3 items-end">
+            <div className="flex-1">
+              <label className="text-xs text-slate-400 block mb-1">链接名称</label>
+              <input
+                type="text"
+                value={linkNameInput}
+                onChange={(e) => setLinkNameInput(e.target.value)}
+                placeholder="如：My Skills"
+                className="w-full px-3 py-2 bg-background border border-border rounded-lg text-white text-sm placeholder-slate-500 focus:border-primary-light focus:outline-none"
+              />
+            </div>
+            <div className="flex-1">
+              <label className="text-xs text-slate-400 block mb-1">Skill 市场 URL</label>
+              <input
+                type="url"
+                value={linkInput}
+                onChange={(e) => setLinkInput(e.target.value)}
+                placeholder="如：https://github.com/user/skills"
+                className="w-full px-3 py-2 bg-background border border-border rounded-lg text-white text-sm placeholder-slate-500 focus:border-primary-light focus:outline-none"
+              />
+            </div>
+            <button
+              onClick={handleAddLink}
+              className="px-4 py-2 bg-primary-light text-white rounded-lg hover:bg-primary transition-colors flex items-center gap-2"
+            >
+              <Plus size={16} />
+              添加
+            </button>
+          </div>
+        </div>
+
+        {/* 已保存链接列表 */}
+        {savedLinks.length > 0 ? (
+          <div className="bg-background-card rounded-lg p-4">
+            <div className="space-y-2">
+              {savedLinks.map((link) => (
+                <div
+                  key={link.id}
+                  className="flex items-center justify-between p-3 bg-background rounded-lg border border-border"
+                >
+                  <div className="flex items-center gap-3 flex-1">
+                    <LinkIcon size={16} className="text-primary-light" />
+                    <a
+                      href={link.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-white hover:text-primary-light hover:underline"
+                    >
+                      {link.name}
+                    </a>
+                    <span className="text-xs text-slate-500 truncate">{link.url}</span>
+                  </div>
+                  <button
+                    onClick={() => handleDeleteLink(link.id)}
+                    className="p-2 text-slate-400 hover:text-red-400 hover:bg-red-400/10 rounded-lg transition-colors"
+                    title="删除"
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="bg-background-card rounded-lg p-8 text-center text-slate-400">
+            <p>暂无收藏的 Skill 市场链接</p>
+            <p className="text-sm mt-2">在上方添加常用的 Skill 市场 URL</p>
+          </div>
+        )}
       </div>
 
       {/* 搜索和筛选 */}
@@ -196,7 +302,7 @@ export default function MarketPage() {
 
                   {/* 元信息 */}
                   <div className="flex items-center gap-4 mt-3 text-xs text-slate-500">
-                    <span>作者: {skill.author}</span>
+                    <span>作者：{skill.author}</span>
                     <span className="flex items-center gap-1">
                       <Star size={12} className="text-yellow-400" />
                       {skill.stars.toLocaleString()}
@@ -211,7 +317,7 @@ export default function MarketPage() {
                 {/* 下载按钮 */}
                 <button
                   onClick={() => downloadSkill(skill)}
-                  className="flex items-center gap-2 px-4 py-2 bg-primary-light text-white rounded-lg hover:bg-primary transition-colors ml-4"
+                  className="flex items-center gap-2 px-4 py-2 bg-primary-light text-white rounded-lg hover:bg-primary transition-colors"
                 >
                   <Download size={16} />
                   下载

@@ -60,6 +60,14 @@ export const saveConfig = (data: { agentType?: string; projectPath?: string; loc
 export const migrateLocalLibrary = (newPath: string) =>
   api.post('/config/migrate-local-library', { newPath })
 
+// 保存市场链接
+export const saveMarketLink = (data: { name: string; url: string }) =>
+  api.post('/config/market-links', data)
+
+// 删除市场链接
+export const deleteMarketLink = (id: string) =>
+  api.delete(`/config/market-links/${id}`)
+
 // Dialog APIs
 export const getFolderDialog = () => api.post('/dialog/folder')
 
