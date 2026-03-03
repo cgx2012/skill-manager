@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { Search, Download, Star, TrendingUp, Filter, ExternalLink, Trash2, Plus, Link as LinkIcon } from 'lucide-react'
+import { Search, Download, Star, TrendingUp, ExternalLink, Trash2, Plus, Link as LinkIcon } from 'lucide-react'
 import { useAppStore } from '@/stores/appStore'
 import type { MarketSkill } from '@/types'
 import * as api from '@/api'
@@ -42,7 +42,6 @@ export default function MarketPage() {
     setIsLoading,
   } = useAppStore()
 
-  const [sortBy, setSortBy] = useState<'trending' | 'stars' | 'downloads'>('trending')
   const [savedLinks, setSavedLinks] = useState<Array<{ id: string; name: string; url: string }>>([])
   const [linkInput, setLinkInput] = useState('')
   const [linkNameInput, setLinkNameInput] = useState('')
@@ -318,19 +317,6 @@ export default function MarketPage() {
               />
             </div>
 
-            {/* 排序 */}
-            <div className="flex items-center gap-2">
-              <Filter size={20} className="text-slate-400" />
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-                className="px-4 py-2 bg-background border border-border rounded-lg text-white focus:border-primary-light focus:outline-none"
-              >
-                <option value="trending">🔥 热门</option>
-                <option value="stars">⭐ Stars</option>
-                <option value="downloads">📥 下载量</option>
-              </select>
-            </div>
           </div>
 
           {/* 来源过滤 */}
