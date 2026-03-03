@@ -192,9 +192,20 @@ export default function MarketPage() {
   })
 
   // 下载 Skill
-  const downloadSkill = (skill: MarketSkill) => {
-    console.log('下载:', skill.name)
-    alert(`正在下载 ${skill.name}...`)
+  const downloadSkill = async (skill: MarketSkill) => {
+    try {
+      const response = await api.downloadSkill(skill.repoUrl, skill.name)
+      const data = response.data
+      
+      if (data.alreadyExists) {
+        alert(`"${skill.name}" 已存在于本地库中:\n${data.path}`)
+      } else {
+        alert(`"${skill.name}" 下载成功！\n保存到：${data.path}`)
+      }
+    } catch (error) {
+      console.error('Download failed:', error)
+      alert('下载失败：' + (error as Error).message)
+    }
   }
 
   return (

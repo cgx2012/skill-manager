@@ -2,12 +2,30 @@ import { Router } from 'express'
 import * as fs from 'fs'
 import * as path from 'path'
 import * as https from 'https'
+import { execSync } from 'child_process'
 
 export const marketRouter = Router()
 
 // 本地库路径
 const LOCAL_LIBRARY_PATH = path.join(process.env.HOME || '', 'SkillManager')
 
+// 获取默认本地库路径
+function getDefaultLocalLibraryPath(): string {
+  return path.join(process.cwd(), 'data', 'skills')
+}
+
+// 获取配置
+function getConfig(): { localLibraryPath?: string } {
+  try {
+    const configPath = path.join(process.cwd(), 'data', 'config.json')
+    if (fs.existsSync(configPath)) {
+      return JSON.parse(fs.readFileSync(configPath, 'utf-8'))
+    }
+  } catch (e) {
+    console.error('Error reading config:', e)
+  }
+  return {}
+}
 // GitHub API 请求辅助函数
 function fetchGitHub(url: string): Promise<any> {
   return new Promise((resolve, reject) => {
@@ -140,32 +158,56 @@ marketRouter.get('/search/skills-sh', async (req, res) => {
 
 // 下载 Skill 到本地库
 marketRouter.post('/download', async (req, res) => {
-  const { skillId, targetPath } = req.body as { skillId?: string; targetPath?: string }
+  const { repoUrl, skillName } = req.body as { repoUrl?: string; skillName?: string }
   
-  if (!skillId) {
-    return res.status(400).json({ error: 'Missing skillId' })
+  if (!repoUrl || !skillName) {
+    return res.status(400).json({ error: 'Missing repoUrl or skillName' })
   }
   
-  const destPath = targetPath || LOCAL_LIBRARY_PATH
+  // 获取本地库路径
+  const config = getConfig()
+  const localLibraryPath = config.localLibraryPath || getDefaultLocalLibraryPath()
+  const officialDir = path.join(localLibraryPath, 'official')
+  
+  // 确保官方目录存在
+  if (!fs.existsSync(officialDir)) {
+    fs.mkdirSync(officialDir, { recursive: true })
+  }
   
   try {
-    // 获取仓库信息
-    const repoUrl = `https://api.github.com/repositories/${skillId}`
-    const repo = await fetchGitHub(repoUrl)
+    const skillDir = path.join(officialDir, skillName)
     
-    // 创建目标目录
-    const skillDir = path.join(destPath, 'downloads', repo.name)
-    if (!fs.existsSync(skillDir)) {
-      fs.mkdirSync(skillDir, { recursive: true })
+    // 检查是否已存在
+    if (fs.existsSync(skillDir)) {
+      return res.json({
+        success: true,
+        alreadyExists: true,
+        path: skillDir,
+        name: skillName,
+        message: '该 Skill 已存在于本地库'
+      })
     }
     
-    // 返回下载信息（实际下载需要客户端处理大文件）
+    // 确保 repoUrl 是完整的 git URL
+    let cloneUrl = repoUrl
+    if (!repoUrl.startsWith('http')) {
+      cloneUrl = `https://github.com/${repoUrl}.git`
+    } else if (!repoUrl.endsWith('.git')) {
+      cloneUrl = `${repoUrl}.git`
+    }
+    
+    // 执行 git clone
+    console.log('Cloning from:', cloneUrl)
+    console.log('Cloning to:', skillDir)
+    execSync(`git clone "${cloneUrl}" "${skillDir}"`, {
+      stdio: 'inherit'
+    })
+    
     res.json({
       success: true,
       path: skillDir,
-      name: repo.name,
-      cloneUrl: repo.clone_url,
-      description: repo.description
+      name: skillName,
+      cloneUrl
     })
   } catch (error) {
     console.error('Download error:', error)
